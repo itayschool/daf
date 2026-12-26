@@ -3,9 +3,11 @@ import { test } from 'node:test';
 import { THEME_PRESETS } from '../data/themes';
 import {
   clampNumber,
+  computeCalculatorPalette,
   computeContrastText,
   computeGlassVars,
   computeWallpaperVeilGradient,
+  getUiFontStacks,
   isValidHexColor,
   matchesThemeCategory,
 } from './glassTheme';
@@ -25,7 +27,7 @@ test('isValidHexColor accepts 3- and 6-digit hex codes and rejects invalid value
   assert.equal(isValidHexColor('#12345'), false);
 });
 
-test('computeGlassVars respects overrides, blur intensity, opacity clamping, and corner radii', () => {
+test('computeGlassVars respects overrides, blur intensity, button blur/dim, opacity clamping, and corner radii', () => {
   const theme = THEME_PRESETS[0];
   const vars = computeGlassVars(theme, {
     glassIntensity: 'frosted',
@@ -34,13 +36,33 @@ test('computeGlassVars respects overrides, blur intensity, opacity clamping, and
     tileStyle: 'glass',
     accentOverride: '#FACC15',
     fontScale: 'comfortable',
+    buttonBlur: 18,
+    buttonDim: 40,
   });
   assert.equal(vars.accentPrimary, '#FACC15');
   assert.equal(vars.accentText, '#0B0F17');
-  assert.equal(vars.glassBlur, '32px');
+  assert.equal(vars.glassBlur, '18px');
+  assert.equal(vars.btnDimStrength, '40%');
   assert.equal(vars.surfaceAlpha, '96%');
   assert.equal(vars.radiusTile, '18px');
   assert.equal(vars.fontScale, '17.5px');
+});
+
+test('computeCalculatorPalette adapts text contrast for dark and light casings', () => {
+  const dark = computeCalculatorPalette('#1E222A');
+  assert.equal(dark.isLight, false);
+  assert.equal(dark.textColor, '#F8FAFC');
+
+  const light = computeCalculatorPalette('#EFECE6');
+  assert.equal(light.isLight, true);
+  assert.equal(light.textColor, '#0F172A');
+});
+
+test('getUiFontStacks returns distinct sans stacks for catalog fonts', () => {
+  const rubik = getUiFontStacks('rubik');
+  assert.match(rubik.sans, /Rubik/);
+  const fallback = getUiFontStacks('default');
+  assert.match(fallback.sans, /Noto Sans Hebrew/);
 });
 
 test('computeWallpaperVeilGradient clamps dim percentages safely', () => {

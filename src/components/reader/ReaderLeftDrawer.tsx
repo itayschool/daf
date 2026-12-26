@@ -1,8 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import type { PDFDocumentProxy } from 'pdfjs-dist';
-import { Grid2x2, ListTree, Plus, Search, Trash2, X } from 'lucide-react';
+import { Check, Copy, FileInput, Grid2x2, ListTree, Plus, Search, Trash2, X } from 'lucide-react';
 import { useWorkspace } from '../../context/WorkspaceContext';
 import { searchPdfDocument, type PdfSearchMatch } from '../../services/pdfService';
+import { getTocAiPrompt, parseTocImport, TOC_IMPORT_EXAMPLE } from '../../services/tocImport';
 import type { DocxHeading, TocItem } from '../../types/library';
 
 export type LeftDrawerTab = 'toc' | 'thumbnails' | 'search';
@@ -24,6 +25,7 @@ interface ReaderLeftDrawerProps {
   onJumpToPage: (page: number) => void;
   onJumpToHeading: (headingId: string) => void;
   onAddCustomToc: (title: string, page: number) => Promise<void>;
+  onBulkImportToc?: (items: TocItem[], replace: boolean) => Promise<void>;
   onDeleteCustomToc?: (index: number) => Promise<void>;
   searchQuery: string;
   onSearchQueryChange: (q: string) => void;
@@ -123,14 +125,20 @@ export const ReaderLeftDrawer: React.FC<ReaderLeftDrawerProps> = ({
   onJumpToPage,
   onJumpToHeading,
   onAddCustomToc,
+  onBulkImportToc,
   onDeleteCustomToc,
   searchQuery,
   onSearchQueryChange,
   onSelectSearchMatch,
 }) => {
-  const { copy } = useWorkspace();
+  const { copy, preferences, pushToast } = useWorkspace();
+  const isHe = preferences.language === 'he';
   const [tocFilter, setTocFilter] = useState('');
   const [addingChapter, setAddingChapter] = useState(false);
+  const [importOpen, setImportOpen] = useState(false);
+  const [importRaw, setImportRaw] = useState('');
+  const [replaceOnImport, setReplaceOnImport] = useState(false);
+  const [promptCopied, setPromptCopied] = useState(false);
   const [newTitle, setNewTitle] = useState('');
   const [newPage, setNewPage] = useState(String(currentPage));
 
@@ -205,21 +213,22 @@ export const ReaderLeftDrawer: React.FC<ReaderLeftDrawerProps> = ({
     >
       {/* Tabs header */}
       <div
-        className="flex items-center justify-between gap-1 px-2.5 py-2 border-b shrink-0"
+        className="flex items-center justify-between gap-1 px-2 py-2 border-b shrink-0"
         style={{ borderColor: 'var(--border-hairline)' }}
       >
-        <div className="flex items-center gap-1 min-w-0">
+        <div className="flex items-center gap-0.5 min-w-0 flex-1 overflow-x-auto no-scrollbar">
           <button
             type="button"
             onClick={() => onTabChange('toc')}
-            className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium min-h-[36px] cursor-pointer whitespace-nowrap"
+            title={copy.toc}
+            className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium min-h-[34px] cursor-pointer whitespace-nowrap shrink-0"
             style={{
               backgroundColor: activeTab === 'toc' ? 'var(--accent-soft)' : 'transparent',
               color: activeTab === 'toc' ? 'var(--accent-primary)' : 'var(--text-secondary)',
             }}
           >
-            <ListTree className="w-3.5 h-3.5" />
-            <span>{copy.toc}</span>
+            <ListTree className="w-3.5 h-3.5 shrink-0" />
+            <span>{isHe ? 'תוכן' : copy.toc}</span>
           </button>
 
           {isPdf && (
@@ -227,7 +236,8 @@ export const ReaderLeftDrawer: React.FC<ReaderLeftDrawerProps> = ({
               <button
                 type="button"
                 onClick={() => onTabChange('thumbnails')}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium min-h-[36px] cursor-pointer whitespace-nowrap"
+                title={copy.thumbnails}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium min-h-[34px] cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor:
                     activeTab === 'thumbnails' ? 'var(--accent-soft)' : 'transparent',
@@ -237,22 +247,23 @@ export const ReaderLeftDrawer: React.FC<ReaderLeftDrawerProps> = ({
                       : 'var(--text-secondary)',
                 }}
               >
-                <Grid2x2 className="w-3.5 h-3.5" />
+                <Grid2x2 className="w-3.5 h-3.5 shrink-0" />
                 <span>{copy.thumbnails}</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => onTabChange('search')}
-                className="inline-flex items-center gap-1.5 rounded-lg px-2.5 py-1.5 text-xs font-medium min-h-[36px] cursor-pointer whitespace-nowrap"
+                title={copy.searchInBook}
+                className="inline-flex items-center gap-1 rounded-lg px-2 py-1 text-[11px] font-medium min-h-[34px] cursor-pointer whitespace-nowrap shrink-0"
                 style={{
                   backgroundColor: activeTab === 'search' ? 'var(--accent-soft)' : 'transparent',
                   color:
                     activeTab === 'search' ? 'var(--accent-primary)' : 'var(--text-secondary)',
                 }}
               >
-                <Search className="w-3.5 h-3.5" />
-                <span>{copy.searchInBook}</span>
+                <Search className="w-3.5 h-3.5 shrink-0" />
+                <span>{isHe ? 'חיפוש' : copy.searchInBook}</span>
               </button>
             </>
           )}
@@ -262,7 +273,7 @@ export const ReaderLeftDrawer: React.FC<ReaderLeftDrawerProps> = ({
           type="button"
           onClick={onClose}
           aria-label={copy.close}
-          className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg hover:opacity-75 shrink-0"
+          className="min-w-[32px] min-h-[32px] flex items-center justify-center rounded-lg hover:opacity-75 shrink-0 cursor-pointer"
           style={{ color: 'var(--text-secondary)' }}
         >
           <X className="w-4 h-4" />
@@ -291,8 +302,10 @@ export const ReaderLeftDrawer: React.FC<ReaderLeftDrawerProps> = ({
                   type="button"
                   onClick={() => {
                     setNewPage(String(currentPage));
+                    setImportOpen(false);
                     setAddingChapter((v) => !v);
                   }}
+                  title={copy.addChapter}
                   aria-label={copy.addChapter}
                   className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg border cursor-pointer"
                   style={{
@@ -302,8 +315,172 @@ export const ReaderLeftDrawer: React.FC<ReaderLeftDrawerProps> = ({
                 >
                   <Plus className="w-4 h-4" />
                 </button>
+                {onBulkImportToc && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setAddingChapter(false);
+                      setImportOpen((v) => !v);
+                    }}
+                    title={isHe ? 'ייבוא תוכן עניינים' : 'Import Table of Contents'}
+                    aria-label={isHe ? 'ייבוא תוכן עניינים' : 'Import Table of Contents'}
+                    className="min-w-[36px] min-h-[36px] flex items-center justify-center rounded-lg border cursor-pointer"
+                    style={{
+                      backgroundColor: importOpen ? 'var(--accent-soft)' : 'transparent',
+                      borderColor: importOpen ? 'var(--accent-primary)' : 'var(--border-hairline)',
+                      color: 'var(--accent-primary)',
+                    }}
+                  >
+                    <FileInput className="w-4 h-4" />
+                  </button>
+                )}
               </div>
             )}
+
+            {importOpen && onBulkImportToc && (() => {
+              const parsed = importRaw.trim()
+                ? parseTocImport(importRaw, pdf?.numPages)
+                : { items: [], errors: [], rawCount: 0 };
+              const aiPrompt = getTocAiPrompt(preferences.language);
+              return (
+                <div
+                  className="rounded-xl border p-2.5 space-y-2.5 text-xs"
+                  style={{
+                    backgroundColor: 'var(--bg-canvas)',
+                    borderColor: 'var(--border-hairline)',
+                  }}
+                >
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="font-bold">
+                      {isHe ? 'ייבוא תוכן עניינים' : 'Import Table of Contents'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setImportOpen(false)}
+                      className="opacity-70 hover:opacity-100 cursor-pointer"
+                      aria-label={copy.close}
+                    >
+                      <X className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+
+                  {/* AI Prompt Guide with one-click copy */}
+                  <div
+                    className="rounded-lg border p-2 space-y-1.5"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-hairline)',
+                    }}
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-[11px]" style={{ color: 'var(--text-secondary)' }}>
+                        {isHe ? 'מדריך AI מוכן להעתקה' : 'Ready-to-use AI Prompt'}
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          void navigator.clipboard?.writeText(aiPrompt).then(() => {
+                            setPromptCopied(true);
+                            pushToast(
+                              isHe ? 'הפרומפט הועתק ללוח' : 'AI prompt copied to clipboard',
+                              'success'
+                            );
+                            setTimeout(() => setPromptCopied(false), 1800);
+                          });
+                        }}
+                        className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10.5px] font-semibold cursor-pointer"
+                        style={{
+                          backgroundColor: 'var(--accent-soft)',
+                          color: 'var(--accent-primary)',
+                        }}
+                      >
+                        {promptCopied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
+                        <span>{promptCopied ? (isHe ? 'הועתק!' : 'Copied!') : (isHe ? 'העתק פרומפט' : 'Copy Prompt')}</span>
+                      </button>
+                    </div>
+                    <p className="text-[10.5px] leading-relaxed" style={{ color: 'var(--text-muted)' }}>
+                      {isHe
+                        ? 'הדבק את תוכן העניינים שלך ב-[הדבק כאן] ושלח ל-AI כדי לקבל פורמט נקי ללא טקסט פתיחה או סיום:'
+                        : 'Replace [ADD TABLE HERE] with your raw TOC and send to an AI to get a clean copy-ready list with zero intro/outro text:'}
+                    </p>
+                    <pre
+                      dir={isHe ? 'rtl' : 'ltr'}
+                      className="max-h-24 overflow-y-auto whitespace-pre-wrap text-[10px] font-mono-num p-1.5 rounded bg-black/20"
+                      style={{ color: 'var(--text-secondary)' }}
+                    >
+                      {aiPrompt}
+                    </pre>
+                  </div>
+
+                  {/* Paste TOC Input */}
+                  <textarea
+                    rows={4}
+                    dir="auto"
+                    value={importRaw}
+                    onChange={(e) => setImportRaw(e.target.value)}
+                    placeholder={TOC_IMPORT_EXAMPLE}
+                    className="w-full rounded-lg border px-2 py-1.5 text-[11px] font-mono-num resize-y"
+                    style={{
+                      backgroundColor: 'var(--bg-surface)',
+                      borderColor: 'var(--border-hairline)',
+                      color: 'var(--text-primary)',
+                    }}
+                  />
+
+                  {importRaw.trim() && (
+                    <div className="flex items-center justify-between text-[11px]">
+                      <span className="text-emerald-400 font-semibold">
+                        {isHe
+                          ? `זוהו ${parsed.items.length} פרקים`
+                          : `${parsed.items.length} entries parsed`}
+                      </span>
+                      {parsed.errors.length > 0 && (
+                        <span className="text-amber-400">
+                          {isHe
+                            ? `${parsed.errors.length} שורות דולגו`
+                            : `${parsed.errors.length} skipped`}
+                        </span>
+                      )}
+                    </div>
+                  )}
+
+                  <label className="flex items-center gap-2 text-[11px] cursor-pointer" style={{ color: 'var(--text-secondary)' }}>
+                    <input
+                      type="checkbox"
+                      checked={replaceOnImport}
+                      onChange={(e) => setReplaceOnImport(e.target.checked)}
+                    />
+                    <span>
+                      {isHe ? 'החלף תוכן עניינים מותאם קיים' : 'Replace existing custom TOC'}
+                    </span>
+                  </label>
+
+                  <button
+                    type="button"
+                    disabled={parsed.items.length === 0}
+                    onClick={async () => {
+                      if (parsed.items.length === 0) return;
+                      await onBulkImportToc(parsed.items, replaceOnImport);
+                      setImportRaw('');
+                      setImportOpen(false);
+                      pushToast(
+                        isHe
+                          ? `יובאו ${parsed.items.length} פרקים בהצלחה`
+                          : `Imported ${parsed.items.length} chapters`,
+                        'success'
+                      );
+                    }}
+                    className="w-full rounded-lg py-2 text-xs font-semibold cursor-pointer disabled:opacity-40"
+                    style={{
+                      backgroundColor: 'var(--accent-primary)',
+                      color: 'var(--accent-text)',
+                    }}
+                  >
+                    {isHe ? `ייבוא ${parsed.items.length || ''} פרקים` : `Import ${parsed.items.length || ''} Chapters`}
+                  </button>
+                </div>
+              );
+            })()}
 
             {addingChapter && (
               <form

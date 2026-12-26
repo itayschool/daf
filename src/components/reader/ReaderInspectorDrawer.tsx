@@ -4,8 +4,10 @@ import {
   Check,
   Copy,
   Download,
+  Highlighter,
   MessageSquare,
   Pencil,
+  PenTool,
   Search,
   Trash2,
   X,
@@ -296,6 +298,10 @@ export const ReaderInspectorDrawer: React.FC<ReaderInspectorDrawerProps> = ({
                   >
                     {ann.type === 'bookmark' ? (
                       <Bookmark className="w-3.5 h-3.5" fill="currentColor" />
+                    ) : ann.type === 'drawing' ? (
+                      <PenTool className="w-3.5 h-3.5" style={{ color: ann.strokeColor || colorHex }} />
+                    ) : ann.type === 'free-highlight' ? (
+                      <Highlighter className="w-3.5 h-3.5" style={{ color: ann.strokeColor || colorHex }} />
                     ) : (
                       <span
                         className="w-2.5 h-2.5 rounded-sm shrink-0"
@@ -303,30 +309,48 @@ export const ReaderInspectorDrawer: React.FC<ReaderInspectorDrawerProps> = ({
                       />
                     )}
                     <span>{copy.pageShort(ann.page)}</span>
+                    {(ann.type === 'drawing' || ann.type === 'free-highlight') && (
+                      <span
+                        className="text-[10px] font-medium px-1.5 py-0.5 rounded-full"
+                        style={{ backgroundColor: 'var(--fill-tertiary)', color: 'var(--text-secondary)' }}
+                      >
+                        {ann.type === 'drawing'
+                          ? preferences.language === 'he'
+                            ? 'ציור'
+                            : 'Drawing'
+                          : preferences.language === 'he'
+                            ? 'מרקר'
+                            : 'Highlight'}
+                        {ann.strokeWidth ? ` · ${ann.strokeWidth}px` : ''}
+                      </span>
+                    )}
                   </button>
 
                   <div className="flex items-center gap-0.5">
-                    {ann.type !== 'bookmark' && typeof ann.id === 'number' && (
-                      <div className="flex items-center gap-1 me-1">
-                        {COLOR_DOTS.map((c) => (
-                          <button
-                            key={c.id}
-                            type="button"
-                            onClick={() =>
-                              typeof ann.id === 'number' &&
-                              void onUpdateAnnotation(ann.id, { color: c.id })
-                            }
-                            aria-label={c.id}
-                            className="w-3 h-3 rounded-full cursor-pointer border"
-                            style={{
-                              backgroundColor: c.hex,
-                              borderColor:
-                                ann.color === c.id ? 'var(--text-primary)' : 'transparent',
-                            }}
-                          />
-                        ))}
-                      </div>
-                    )}
+                    {ann.type !== 'bookmark' &&
+                      ann.type !== 'drawing' &&
+                      ann.type !== 'free-highlight' &&
+                      typeof ann.id === 'number' && (
+                        <div className="flex items-center gap-1 me-1">
+                          {COLOR_DOTS.map((c) => (
+                            <button
+                              key={c.id}
+                              type="button"
+                              onClick={() =>
+                                typeof ann.id === 'number' &&
+                                void onUpdateAnnotation(ann.id, { color: c.id })
+                              }
+                              aria-label={c.id}
+                              className="w-3 h-3 rounded-full cursor-pointer border"
+                              style={{
+                                backgroundColor: c.hex,
+                                borderColor:
+                                  ann.color === c.id ? 'var(--text-primary)' : 'transparent',
+                              }}
+                            />
+                          ))}
+                        </div>
+                      )}
 
                     {(ann.text || ann.note) && (
                       <button

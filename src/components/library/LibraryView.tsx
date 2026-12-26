@@ -28,9 +28,7 @@ import {
   Upload,
 } from 'lucide-react';
 import {
-  BUILTIN_BUTTON_CATALOG,
   getCustomButtonsForZone,
-  resolveBuiltinButton,
 } from '../../data/buttonCatalog';
 import { BUNDLED_WALLPAPERS } from '../../data/themes';
 import { BUILTIN_REFERENCES } from '../../db/libraryDb';
@@ -48,7 +46,7 @@ import {
   LiquidSlider,
   LiquidSurface,
 } from '../glass/LiquidGlass';
-import { ButtonIconGlyph, CustomButtonView } from '../common/CustomButtonRenderer';
+import { CustomButtonView } from '../common/CustomButtonRenderer';
 import { ModalDialog } from '../common/ModalDialog';
 import { BookCard } from './BookCard';
 import { BookThumb } from './BookThumb';
@@ -77,7 +75,6 @@ const REF_ICONS: Array<React.ComponentType<{ className?: string; strokeWidth?: n
 export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference }) => {
   const {
     books,
-    shelves,
     filter,
     setFilter,
     searchQuery,
@@ -93,9 +90,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
     isImporting,
     isLoadingLibrary,
     renameBook,
-    assignShelf,
     updateTags,
-    createShelf,
     emptyTrash,
     executeSafeAction,
     setBuiltinRefModal,
@@ -115,12 +110,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
   // Modals state
   const [renameTarget, setRenameTarget] = useState<BookMeta | null>(null);
   const [renameDraft, setRenameDraft] = useState('');
-  const [shelfTarget, setShelfTarget] = useState<BookMeta | null>(null);
-  const [shelfDraft, setShelfDraft] = useState('');
   const [tagsTarget, setTagsTarget] = useState<BookMeta | null>(null);
   const [tagsDraft, setTagsDraft] = useState('');
-  const [newShelfOpen, setNewShelfOpen] = useState(false);
-  const [newShelfName, setNewShelfName] = useState('');
   const [confirmEmptyTrashOpen, setConfirmEmptyTrashOpen] = useState(false);
   const [typeFilter, setTypeFilter] = useState<'all' | 'reading' | 'pdf' | 'docx'>('all');
 
@@ -129,11 +120,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
 
   const activeBooks = useMemo(() => books.filter((b) => b.deletedAt === null), [books]);
   const trashedBooks = useMemo(() => books.filter((b) => b.deletedAt !== null), [books]);
-
-  const resolvedNewShelfBtn = useMemo(() => {
-    const spec = BUILTIN_BUTTON_CATALOG.find((b) => b.id === 'lib_new_shelf')!;
-    return resolveBuiltinButton(spec, preferences.buttonOverrides);
-  }, [preferences.buttonOverrides]);
 
   const customToolbarButtons = useMemo(
     () => getCustomButtonsForZone(preferences.customButtons, 'library_toolbar'),
@@ -235,27 +221,11 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
     return () => window.clearInterval(timer);
   }, [heroSlides.length, preferences.reduceMotion, heroPaused]);
 
-  const favCount = useMemo(
-    () => activeBooks.filter((b) => b.favorite).length,
-    [activeBooks]
-  );
-  const inProgressCount = useMemo(
-    () =>
-      activeBooks.filter(
-        (b) => b.progressPage > 1 && (b.pageCount === 0 || b.progressPage < b.pageCount)
-      ).length,
-    [activeBooks]
-  );
-
   const filteredBooks = useMemo(() => {
     let list = filter.kind === 'trash' ? [...trashedBooks] : [...activeBooks];
 
-    if (filter.kind === 'favorites') {
-      list = list.filter((b) => b.favorite);
-    } else if (filter.kind === 'continue') {
+    if (filter.kind === 'continue') {
       list = list.filter((b) => b.progressPage > 1);
-    } else if (filter.kind === 'shelf') {
-      list = list.filter((b) => b.shelf === filter.shelf);
     } else if (filter.kind === 'tag') {
       list = list.filter((b) => b.tags.includes(filter.tag));
     }
@@ -405,7 +375,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
          ══════════════════════════════════════════════════════════════ */}
       {!isFilteredView && (
         <section
-          className="relative min-h-[82svh] flex items-center pt-24 sm:pt-28 pb-12 sm:pb-16"
+          className="relative min-h-[78svh] flex items-center pt-28 sm:pt-32 pb-10 sm:pb-14"
           onMouseEnter={() => setHeroPaused(true)}
           onMouseLeave={() => setHeroPaused(false)}
           onFocus={() => setHeroPaused(true)}
@@ -436,8 +406,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
 
                     <div className="flex flex-wrap items-center gap-3 pt-2">
                       <motion.button
-                        whileHover={{ scale: 1.04 }}
-                        whileTap={{ scale: 0.95 }}
+                        whileHover={{ scale: 1.03 }}
+                        whileTap={{ scale: 0.96 }}
                         transition={LIQUID_SPRING}
                         type="button"
                         disabled={isImporting}
@@ -449,8 +419,8 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
                       </motion.button>
 
                       <motion.button
-                        whileHover={{ scale: 1.04 }}
-                        whileTap={{ scale: 0.95 }}
+                        whileHover={{ scale: 1.03 }}
+                        whileTap={{ scale: 0.96 }}
                         transition={LIQUID_SPRING}
                         type="button"
                         onClick={activeSlide.onSecondary}
@@ -674,27 +644,27 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
                     </LiquidOrb>
                   </div>
 
-                  {/* Row 3 & 4: Signature macOS Tahoe Display/Sound White-Filled Sliders */}
+                  {/* Row 3 & 4: Button Blur & Button Dim Sliders (affect buttons, not wallpaper) */}
                   <LiquidSlider
-                    label={isHe ? 'טשטוש רקע' : 'Display Blur'}
-                    valueLabel={`${preferences.wallpaperBlur}px`}
-                    value={preferences.wallpaperBlur}
+                    label={isHe ? 'טשטוש כפתורים' : 'Button Blur'}
+                    valueLabel={`${preferences.buttonBlur}px`}
+                    value={preferences.buttonBlur}
                     min={0}
-                    max={24}
+                    max={40}
                     startIcon={<Sparkles className="w-3.5 h-3.5" />}
                     endIcon={<Sun className="w-3.5 h-3.5" />}
-                    onChange={(v) => updatePreferences({ wallpaperBlur: v })}
+                    onChange={(v) => updatePreferences({ buttonBlur: v })}
                   />
 
                   <LiquidSlider
-                    label={isHe ? 'עוצמת עומק' : 'Backdrop Dim'}
-                    valueLabel={`${preferences.wallpaperDim}%`}
-                    value={preferences.wallpaperDim}
+                    label={isHe ? 'החשכת כפתורים' : 'Button Dim'}
+                    valueLabel={`${preferences.buttonDim}%`}
+                    value={preferences.buttonDim}
                     min={0}
-                    max={75}
+                    max={85}
                     startIcon={<Contrast className="w-3.5 h-3.5" />}
                     endIcon={<Moon className="w-3.5 h-3.5" />}
-                    onChange={(v) => updatePreferences({ wallpaperDim: v })}
+                    onChange={(v) => updatePreferences({ buttonDim: v })}
                   />
 
                   {/* Row 5: Bottom 4 Clear Glass Utility Orbs (Ref exact composition!) */}
@@ -750,67 +720,7 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
       {/* ══════════════════════════════════════════════════════════════
           2. MODULAR EDITORIAL SPOTLIGHT & REFERENCES BENTO
          ══════════════════════════════════════════════════════════════ */}
-      <div className={`mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 space-y-14 sm:space-y-18 pb-28 lg:pb-16 ${isFilteredView ? 'pt-24 sm:pt-28' : ''}`}>
-        {!isFilteredView && (
-          <CinemaReveal>
-            <div className="lg-optical-panel rounded-[28px] p-4 sm:p-5 grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4">
-              {[
-                {
-                  label: isHe ? 'מסמכים בספרייה' : 'Documents',
-                  value: activeBooks.length,
-                  hint: isHe ? 'PDF ו-Word' : 'PDF & DOCX',
-                  onClick: () => {
-                    setFilter({ kind: 'all' });
-                    catalogRef.current?.scrollIntoView({ behavior: 'smooth' });
-                  },
-                },
-                {
-                  label: isHe ? 'בקריאה פעילה' : 'In Progress',
-                  value: inProgressCount,
-                  hint: isHe ? 'מעקב עמוד אוטומטי' : 'Auto page sync',
-                  onClick: () => {
-                    setFilter({ kind: 'continue' });
-                    catalogRef.current?.scrollIntoView({ behavior: 'smooth' });
-                  },
-                },
-                {
-                  label: copy.favorites,
-                  value: favCount,
-                  hint: isHe ? 'גישה מהירה' : 'Pinned picks',
-                  onClick: () => {
-                    setFilter({ kind: 'favorites' });
-                    catalogRef.current?.scrollIntoView({ behavior: 'smooth' });
-                  },
-                },
-                {
-                  label: copy.shelves,
-                  value: shelves.length,
-                  hint: isHe ? 'לחץ ליצירת מדף' : 'Click to add shelf',
-                  onClick: () => setNewShelfOpen(true),
-                },
-              ].map((stat) => (
-                <button
-                  key={stat.label}
-                  type="button"
-                  onClick={stat.onClick}
-                  className="rounded-[20px] px-4 py-3.5 text-start bg-[var(--fill-quaternary)] hover:bg-[var(--fill-tertiary)] border border-[var(--separator)] transition-colors cursor-pointer"
-                >
-                  <div className="flex items-baseline justify-between gap-2">
-                    <span className="font-display text-2xl sm:text-3xl font-bold tabular-nums text-[var(--text-primary)]">
-                      {stat.value}
-                    </span>
-                    <span className="text-[11px] font-medium text-[var(--text-muted)] truncate">
-                      {stat.hint}
-                    </span>
-                  </div>
-                  <p className="text-[13px] font-semibold text-[var(--text-secondary)] mt-1 truncate">
-                    {stat.label}
-                  </p>
-                </button>
-              ))}
-            </div>
-          </CinemaReveal>
-        )}
+      <div className={`mx-auto max-w-[1440px] px-4 sm:px-6 lg:px-8 space-y-12 sm:space-y-16 pb-28 lg:pb-16 ${isFilteredView ? 'pt-28 sm:pt-32' : ''}`}>
 
         {!isFilteredView && (
           <CinemaReveal className="space-y-5">
@@ -1005,19 +915,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
                 </button>
               )}
 
-              {!resolvedNewShelfBtn.hidden && (
-                <button
-                  type="button"
-                  onClick={() => setNewShelfOpen(true)}
-                  className="lg-optical-pill rounded-full inline-flex items-center gap-1.5 px-4 h-10 text-[13px] font-semibold cursor-pointer text-[var(--text-primary)] hover:bg-white/20 transition-colors"
-                >
-                  <ButtonIconGlyph icon={resolvedNewShelfBtn.icon} className="w-3.5 h-3.5" />
-                  <span>
-                    {isHe ? resolvedNewShelfBtn.labelHe : resolvedNewShelfBtn.labelEn}
-                  </span>
-                </button>
-              )}
-
               {customToolbarButtons.map((btn) => (
                 <CustomButtonView
                   key={btn.id}
@@ -1034,40 +931,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
               ))}
             </div>
           </div>
-
-          {/* Quick Shelf Filter Pills */}
-          {shelves.length > 0 && filter.kind !== 'trash' && (
-            <div className="flex items-center gap-2 overflow-x-auto no-scrollbar pb-1">
-              <button
-                type="button"
-                onClick={() => setFilter({ kind: 'all' })}
-                className={`h-8.5 px-4 rounded-full text-xs font-semibold shrink-0 cursor-pointer transition-all ${
-                  filter.kind === 'all'
-                    ? 'glass-tile-active'
-                    : 'lg-optical-pill text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {copy.allBooks}
-              </button>
-              {shelves.map((s) => {
-                const active = filter.kind === 'shelf' && filter.shelf === s.name;
-                return (
-                  <button
-                    key={s.name}
-                    type="button"
-                    onClick={() => setFilter({ kind: 'shelf', shelf: s.name })}
-                    className={`h-8.5 px-4 rounded-full text-xs font-semibold shrink-0 cursor-pointer transition-all ${
-                      active
-                        ? 'glass-tile-active'
-                        : 'lg-optical-pill text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                    }`}
-                  >
-                    {s.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
 
           {/* Filter & Search Bar */}
           {(activeBooks.length > 0 || searchQuery.trim() || filter.kind === 'trash') && (
@@ -1235,10 +1098,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
                     setRenameTarget(b);
                     setRenameDraft(b.displayName || b.title);
                   }}
-                  onRequestShelf={(b) => {
-                    setShelfTarget(b);
-                    setShelfDraft(b.shelf || '');
-                  }}
                   onRequestTags={(b) => {
                     setTagsTarget(b);
                     setTagsDraft(b.tags.join(', '));
@@ -1258,10 +1117,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
                   onRequestRename={(b) => {
                     setRenameTarget(b);
                     setRenameDraft(b.displayName || b.title);
-                  }}
-                  onRequestShelf={(b) => {
-                    setShelfTarget(b);
-                    setShelfDraft(b.shelf || '');
                   }}
                   onRequestTags={(b) => {
                     setTagsTarget(b);
@@ -1466,67 +1321,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
         </form>
       </ModalDialog>
 
-      {/* Assign Shelf Modal */}
-      <ModalDialog
-        open={Boolean(shelfTarget)}
-        title={copy.assignShelf}
-        onClose={() => setShelfTarget(null)}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (shelfTarget && typeof shelfTarget.id === 'number') {
-              void assignShelf(shelfTarget.id, shelfDraft);
-            }
-            setShelfTarget(null);
-          }}
-          className="space-y-4"
-        >
-          {shelves.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {shelves.map((s) => {
-                const active = shelfDraft === s.name;
-                return (
-                  <button
-                    key={s.name}
-                    type="button"
-                    onClick={() => setShelfDraft(s.name)}
-                    className={`glass-tile rounded-full px-3.5 h-8 text-xs font-semibold cursor-pointer ${
-                      active ? 'glass-tile-active' : ''
-                    }`}
-                  >
-                    {s.name}
-                  </button>
-                );
-              })}
-            </div>
-          )}
-          <input
-            type="text"
-            value={shelfDraft}
-            onChange={(e) => setShelfDraft(e.target.value)}
-            placeholder={copy.shelfNamePrompt}
-            maxLength={60}
-            className="glass-input w-full px-4 py-2.5 text-sm min-h-[44px]"
-          />
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setShelfTarget(null)}
-              className="glass-tile rounded-full px-4 h-10 text-sm font-medium cursor-pointer"
-            >
-              {copy.cancel}
-            </button>
-            <button
-              type="submit"
-              className="glass-tile-primary rounded-full px-5 h-10 text-sm cursor-pointer"
-            >
-              {copy.save}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
-
       {/* Edit Tags Modal */}
       <ModalDialog
         open={Boolean(tagsTarget)}
@@ -1560,49 +1354,6 @@ export const LibraryView: React.FC<LibraryViewProps> = ({ onOpenBuiltinReference
             <button
               type="button"
               onClick={() => setTagsTarget(null)}
-              className="glass-tile rounded-full px-4 h-10 text-sm font-medium cursor-pointer"
-            >
-              {copy.cancel}
-            </button>
-            <button
-              type="submit"
-              className="glass-tile-primary rounded-full px-5 h-10 text-sm cursor-pointer"
-            >
-              {copy.save}
-            </button>
-          </div>
-        </form>
-      </ModalDialog>
-
-      {/* New Shelf Modal */}
-      <ModalDialog
-        open={newShelfOpen}
-        title={copy.newShelf}
-        onClose={() => setNewShelfOpen(false)}
-      >
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            void createShelf(newShelfName);
-            setNewShelfName('');
-            setNewShelfOpen(false);
-          }}
-          className="space-y-4"
-        >
-          <input
-            type="text"
-            value={newShelfName}
-            onChange={(e) => setNewShelfName(e.target.value)}
-            placeholder={copy.shelfNamePrompt}
-            maxLength={60}
-            required
-            autoFocus
-            className="glass-input w-full px-4 py-2.5 text-sm min-h-[44px]"
-          />
-          <div className="flex justify-end gap-2">
-            <button
-              type="button"
-              onClick={() => setNewShelfOpen(false)}
               className="glass-tile rounded-full px-4 h-10 text-sm font-medium cursor-pointer"
             >
               {copy.cancel}

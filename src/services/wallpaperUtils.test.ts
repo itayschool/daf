@@ -7,6 +7,7 @@ import {
   computePreviewDimensions,
   getWallpaperFullPath,
   getWallpaperThumbPath,
+  getWallpaperUrlForResolution,
   stripWallpaperExtension,
 } from './wallpaperUtils';
 
@@ -31,13 +32,32 @@ test('getWallpaperThumbPath maps every wallpaper to thumbs/*.jpg', () => {
   );
 });
 
+test('getWallpaperUrlForResolution resolves 720p, 1080p, 1440p, and 4k originals', () => {
+  assert.equal(
+    getWallpaperUrlForResolution('Edubloom Dark.png', '720p'),
+    './wallpapers/res/720p/Edubloom Dark.jpg'
+  );
+  assert.equal(
+    getWallpaperUrlForResolution('Edubloom Dark.png', '1080p'),
+    './wallpapers/res/1080p/Edubloom Dark.jpg'
+  );
+  assert.equal(
+    getWallpaperUrlForResolution('Edubloom Dark.png', '1440p'),
+    './wallpapers/res/1440p/Edubloom Dark.jpg'
+  );
+  assert.equal(
+    getWallpaperUrlForResolution('Edubloom Dark.png', '4k'),
+    './wallpapers/Edubloom Dark.png'
+  );
+});
+
 test('computePreviewDimensions preserves aspect ratio and caps width', () => {
   assert.deepEqual(computePreviewDimensions(8192, 4612, 640), { width: 640, height: 360 });
   assert.deepEqual(computePreviewDimensions(3840, 2400, 640), { width: 640, height: 400 });
   assert.deepEqual(computePreviewDimensions(480, 300, 640), { width: 480, height: 300 });
 });
 
-test('every bundled wallpaper has a matching lightweight thumbnail file on disk', () => {
+test('every bundled wallpaper has matching thumbnail and multi-resolution files on disk', () => {
   const root = process.cwd();
   for (const wp of BUNDLED_WALLPAPERS) {
     const rel = getWallpaperThumbPath(wp).replace(/^\.\//, '');
@@ -45,5 +65,12 @@ test('every bundled wallpaper has a matching lightweight thumbnail file on disk'
     assert.ok(fs.existsSync(full), `Missing thumbnail for ${wp}: ${full}`);
     const stat = fs.statSync(full);
     assert.ok(stat.size > 0 && stat.size < 200 * 1024, `Thumbnail ${wp} too large: ${stat.size} bytes`);
+
+    for (const res of ['720p', '1080p', '1440p'] as const) {
+      const resRel = getWallpaperUrlForResolution(wp, res).replace(/^\.\//, '');
+      const resFull = path.join(root, 'public', resRel);
+      assert.ok(fs.existsSync(resFull), `Missing ${res} wallpaper for ${wp}: ${resFull}`);
+      assert.ok(fs.statSync(resFull).size > 0, `Empty ${res} wallpaper for ${wp}`);
+    }
   }
 });

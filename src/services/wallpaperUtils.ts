@@ -3,7 +3,21 @@
  * and downscaling user-uploaded custom wallpaper previews.
  */
 
+import type { WallpaperResolution } from '../types/library';
+
 export const WALLPAPER_PREVIEW_MAX_WIDTH = 640;
+export const WALLPAPER_RES_CACHE_NAME = 'wallpapers-res-cache';
+
+export const WALLPAPER_RESOLUTIONS: Array<{
+  id: WallpaperResolution;
+  label: string;
+  widthHint: string;
+}> = [
+  { id: '720p', label: '720p', widthHint: '1280px' },
+  { id: '1080p', label: '1080p', widthHint: '1920px' },
+  { id: '1440p', label: '1440p', widthHint: '2560px' },
+  { id: '4k', label: '4K', widthHint: 'Original' },
+];
 
 export function stripWallpaperExtension(filename: string): string {
   const clean = filename.replace(/^\.\/wallpapers\//, '').replace(/^wallpapers\//, '');
@@ -18,6 +32,54 @@ export function getWallpaperFullPath(filename: string): string {
 export function getWallpaperThumbPath(filename: string): string {
   const base = stripWallpaperExtension(filename);
   return `./wallpapers/thumbs/${base}.jpg`;
+}
+
+export function getWallpaperUrlForResolution(
+  filename: string,
+  resolution: WallpaperResolution = '1080p'
+): string {
+  if (!filename) return '';
+  if (resolution === '4k') {
+    return getWallpaperFullPath(filename);
+  }
+  const base = stripWallpaperExtension(filename);
+  return `./wallpapers/res/${resolution}/${base}.jpg`;
+}
+
+/**
+ * Deletes cached wallpaper files from other resolution tiers so only the active
+ * resolution remains stored on disk / cache memory.
+ */
+export async function purgeOtherWallpaperResolutions(
+  activeResolution: WallpaperResolution
+): Promise<number> {
+  if (typeof caches === 'undefined') return 0;
+  let removed = 0;
+  try {
+    const cache = await caches.open(WALLPAPER_RES_CACHE_NAME);
+    const keys = await cache.keys();
+    for (const req of keys) {
+      const url = new URL(req.url);
+      const path = decodeURIComponent(url.pathname);
+      const isResFile = /\/wallpapers\/res\/(720p|1080p|1440p)\//i.test(path);
+      const isOrigFile =
+        /\/wallpapers\/[^/]+\.(png|jpg|jpeg|webp)$/i.test(path) &&
+        !/\/wallpapers\/(thumbs|res)\//i.test(path);
+
+      const keep =
+        activeResolution === '4k'
+          ? isOrigFile
+          : path.includes(`/wallpapers/res/${activeResolution}/`);
+
+      if ((isResFile || isOrigFile) && !keep) {
+        await cache.delete(req);
+        removed += 1;
+      }
+    }
+  } catch {
+    // Ignore Cache API errors on restricted browsers.
+  }
+  return removed;
 }
 
 export function computePreviewDimensions(

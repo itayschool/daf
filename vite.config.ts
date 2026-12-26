@@ -53,9 +53,36 @@ export default defineConfig({
       },
       workbox: {
         globPatterns: ['**/*.{js,mjs,css,html,ico,png,svg,woff,woff2,pdf}'],
-        globIgnores: ['wallpapers/*.{png,jpg,jpeg,webp}'],
+        globIgnores: [
+          'wallpapers/*.{png,jpg,jpeg,webp}',
+          'wallpapers/res/**/*.{png,jpg,jpeg,webp}',
+        ],
         maximumFileSizeToCacheInBytes: 12 * 1024 * 1024,
         runtimeCaching: [
+          {
+            urlPattern: /\/wallpapers\/res\/(720p|1080p|1440p)\/.*\.(jpg|jpeg|webp|png)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'wallpapers-res-cache',
+              expiration: {
+                maxEntries: 60,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
+          {
+            urlPattern: /\/wallpapers\/[^/]+\.(jpg|jpeg|webp|png)$/i,
+            handler: 'CacheFirst',
+            options: {
+              cacheName: 'wallpapers-res-cache',
+              expiration: {
+                maxEntries: 30,
+                maxAgeSeconds: 60 * 60 * 24 * 90,
+              },
+              cacheableResponse: { statuses: [0, 200] },
+            },
+          },
           {
             urlPattern: /\/wallpapers\/thumbs\/.*\.(jpg|jpeg|webp|png)$/i,
             handler: 'CacheFirst',

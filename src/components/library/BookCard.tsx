@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
-import { MoreHorizontal, RotateCcw, Star, Trash2 } from 'lucide-react';
+import { MoreHorizontal, RotateCcw, Trash2 } from 'lucide-react';
 import {
   BUILTIN_BUTTON_CATALOG,
   getCustomButtonsForZone,
@@ -18,7 +18,6 @@ interface BookCardProps {
   isTrashView: boolean;
   onOpen: (book: BookMeta) => void;
   onRequestRename: (book: BookMeta) => void;
-  onRequestShelf: (book: BookMeta) => void;
   onRequestTags: (book: BookMeta) => void;
 }
 
@@ -34,13 +33,11 @@ export const BookCard: React.FC<BookCardProps> = ({
   isTrashView,
   onOpen,
   onRequestRename,
-  onRequestShelf,
   onRequestTags,
 }) => {
   const {
     copy,
     preferences,
-    toggleFavorite,
     trashBook,
     restoreBook,
     deleteBookForever,
@@ -69,7 +66,9 @@ export const BookCard: React.FC<BookCardProps> = ({
   };
 
   const resolvedMenuButtons = useMemo(() => {
-    return BUILTIN_BUTTON_CATALOG.filter((b) => b.zone === 'book_card_menu')
+    return BUILTIN_BUTTON_CATALOG.filter(
+      (b) => b.zone === 'book_card_menu' && b.id !== 'card_shelf'
+    )
       .map((s) => resolveBuiltinButton(s, preferences.buttonOverrides))
       .sort((a, b) => a.order - b.order);
   }, [preferences.buttonOverrides]);
@@ -92,7 +91,6 @@ export const BookCard: React.FC<BookCardProps> = ({
       : copy.pageShort(book.progressPage),
     formatBytes(book.byteSize),
   ];
-  if (book.shelf) metaParts.push(book.shelf);
 
   const actionMenu = (
     <div className="relative" ref={menuRef}>
@@ -129,7 +127,6 @@ export const BookCard: React.FC<BookCardProps> = ({
                       onClick={() => {
                         setMenuOpen(false);
                         if (btn.id === 'card_rename') onRequestRename(book);
-                        else if (btn.id === 'card_shelf') onRequestShelf(book);
                         else if (btn.id === 'card_tags') onRequestTags(book);
                         else if (btn.id === 'card_trash' && typeof book.id === 'number') {
                           void trashBook(book.id);
@@ -241,18 +238,6 @@ export const BookCard: React.FC<BookCardProps> = ({
           </span>
         </div>
 
-        {!isTrashView && (
-          <button
-            type="button"
-            onClick={() => void toggleFavorite(book)}
-            aria-label={book.favorite ? copy.unfavorite : copy.favorite}
-            className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-white/20"
-            style={{ color: book.favorite ? '#FFD60A' : 'var(--text-muted)' }}
-          >
-            <Star className="w-4 h-4" fill={book.favorite ? 'currentColor' : 'none'} />
-          </button>
-        )}
-
         {actionMenu}
       </div>
     );
@@ -289,9 +274,9 @@ export const BookCard: React.FC<BookCardProps> = ({
             <p className="text-[11.5px] mt-1 truncate tabular-nums text-[var(--text-muted)]">
               {metaParts.slice(1, 3).join(' · ')}
             </p>
-            {(book.shelf || book.tags.length > 0) && (
+            {book.tags.length > 0 && (
               <p className="text-[11.5px] mt-0.5 truncate text-[var(--text-secondary)]">
-                {[book.shelf, ...book.tags].filter(Boolean).join(' · ')}
+                {book.tags.join(' · ')}
               </p>
             )}
           </div>
@@ -307,22 +292,12 @@ export const BookCard: React.FC<BookCardProps> = ({
         </div>
       </button>
 
-      <div className="flex items-center justify-between gap-1 px-1">
-        {!isTrashView ? (
-          <button
-            type="button"
-            onClick={() => void toggleFavorite(book)}
-            aria-label={book.favorite ? copy.unfavorite : copy.favorite}
-            className="w-8 h-8 rounded-full flex items-center justify-center cursor-pointer transition-colors hover:bg-white/20"
-            style={{ color: book.favorite ? '#FFD60A' : 'var(--text-muted)' }}
-          >
-            <Star className="w-4 h-4" fill={book.favorite ? 'currentColor' : 'none'} />
-          </button>
-        ) : (
+      <div className="flex items-center justify-end gap-1 px-1">
+        {isTrashView && (
           <button
             type="button"
             onClick={() => typeof book.id === 'number' && void restoreBook(book.id)}
-            className="text-xs font-semibold px-3 h-8 rounded-full cursor-pointer hover:bg-white/20 text-[var(--accent-primary)]"
+            className="text-xs font-semibold px-3 h-8 rounded-full cursor-pointer hover:bg-white/20 text-[var(--accent-primary)] me-auto"
           >
             {copy.restore}
           </button>

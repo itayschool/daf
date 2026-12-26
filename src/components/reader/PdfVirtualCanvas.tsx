@@ -14,8 +14,9 @@ import type {
   NormalizedRect,
   PdfLayoutMode,
   PdfRotation,
+  StrokePoint,
 } from '../../types/library';
-import { PdfPageView } from './PdfPageView';
+import { PdfPageView, type PdfAnnotationMode } from './PdfPageView';
 
 export type ZoomMode = 'fit-width' | 'fit-page' | 'custom';
 
@@ -29,8 +30,11 @@ interface PdfVirtualCanvasProps {
   spreadShowCover?: boolean;
   rotationOffset?: PdfRotation;
   annotations: AnnotationRecord[];
-  annotationMode: 'select' | 'area';
+  annotationMode: PdfAnnotationMode;
   activeAreaColor: HighlightColor;
+  drawColor?: string;
+  drawWidth?: number;
+  allowFingerDraw?: boolean;
   searchQuery: string;
   activeSearchTarget?: { page: number; matchIndexInPage: number } | null;
   jumpRequest?: { page: number; nonce: number } | null;
@@ -44,6 +48,13 @@ interface PdfVirtualCanvasProps {
     anchorClientY: number;
   }) => void;
   onAreaHighlightCreate: (page: number, rect: NormalizedRect, color: HighlightColor) => void;
+  onStrokeCreate?: (payload: {
+    page: number;
+    kind: 'drawing' | 'free-highlight';
+    points: StrokePoint[];
+    color: string;
+    strokeWidth: number;
+  }) => void;
   onSelectAnnotation: (annotation: AnnotationRecord) => void;
   onPinchZoom?: (nextScale: number) => void;
 }
@@ -65,6 +76,9 @@ export const PdfVirtualCanvas: React.FC<PdfVirtualCanvasProps> = ({
   annotations,
   annotationMode,
   activeAreaColor,
+  drawColor,
+  drawWidth,
+  allowFingerDraw,
   searchQuery,
   activeSearchTarget,
   jumpRequest,
@@ -72,6 +86,7 @@ export const PdfVirtualCanvas: React.FC<PdfVirtualCanvasProps> = ({
   onScaleComputed,
   onTextSelection,
   onAreaHighlightCreate,
+  onStrokeCreate,
   onSelectAnnotation,
   onPinchZoom,
 }) => {
@@ -481,10 +496,14 @@ export const PdfVirtualCanvas: React.FC<PdfVirtualCanvasProps> = ({
                     annotations={annotations}
                     annotationMode={annotationMode}
                     activeAreaColor={activeAreaColor}
+                    drawColor={drawColor}
+                    drawWidth={drawWidth}
+                    allowFingerDraw={allowFingerDraw}
                     searchQuery={searchQuery}
                     activeMatchIndexInPage={activeMatchIndexInPage}
                     onTextSelection={onTextSelection}
                     onAreaHighlightCreate={onAreaHighlightCreate}
+                    onStrokeCreate={onStrokeCreate}
                     onSelectAnnotation={onSelectAnnotation}
                   />
                 </div>
@@ -573,10 +592,14 @@ export const PdfVirtualCanvas: React.FC<PdfVirtualCanvasProps> = ({
                   annotations={annotations}
                   annotationMode={annotationMode}
                   activeAreaColor={activeAreaColor}
+                  drawColor={drawColor}
+                  drawWidth={drawWidth}
+                  allowFingerDraw={allowFingerDraw}
                   searchQuery={searchQuery}
                   activeMatchIndexInPage={activeMatchIndexInPage}
                   onTextSelection={onTextSelection}
                   onAreaHighlightCreate={onAreaHighlightCreate}
+                  onStrokeCreate={onStrokeCreate}
                   onSelectAnnotation={onSelectAnnotation}
                 />
               </div>

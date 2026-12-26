@@ -22,7 +22,13 @@ import {
   parseAndValidateBackupZip,
   type ParsedBackupPreview,
 } from '../../services/backupService';
-import { CURATED_ACCENTS, matchesThemeCategory } from '../../services/glassTheme';
+import {
+  CALCULATOR_COLOR_PRESETS,
+  CURATED_ACCENTS,
+  DEFAULT_CALCULATOR_COLOR,
+  UI_FONTS,
+  matchesThemeCategory,
+} from '../../services/glassTheme';
 import type {
   CornerStyle,
   FontScale,
@@ -31,14 +37,20 @@ import type {
   SettingsTab,
   ThemePreset,
   TileStyle,
+  UiFontId,
+  WallpaperResolution,
 } from '../../types/library';
+import { useOnlineStatus } from '../../hooks/useOnlineStatus';
 import { ModalDialog } from '../common/ModalDialog';
+import { PWAInstallButton } from '../common/PWAInstallButton';
 import { ButtonEditorSection } from './ButtonEditorSection';
 import { motion } from 'framer-motion';
 import {
+  WALLPAPER_RESOLUTIONS,
   createDownscaledPreviewUrl,
   getWallpaperFullPath,
   getWallpaperThumbPath,
+  purgeOtherWallpaperResolutions,
 } from '../../services/wallpaperUtils';
 import { LIQUID_SPRING, LiquidSlider } from '../glass/LiquidGlass';
 
@@ -91,6 +103,8 @@ export const SettingsView: React.FC<{
     pushToast,
   } = useWorkspace();
 
+  const isOnline = useOnlineStatus();
+  const isHe = preferences.language === 'he';
   const [tab, setTab] = useState<SettingsTab>(initialTab);
   const [themeCategory, setThemeCategory] = useState<'all' | 'glass' | 'light' | 'dark'>('all');
 
@@ -245,8 +259,15 @@ export const SettingsView: React.FC<{
       accentOverride: '',
       wallpaperId: './wallpapers/Blue and Purple Dark.png',
       wallpaperAssetId: undefined,
-      wallpaperBlur: 1,
-      wallpaperDim: 18,
+      wallpaperResolution: '1080p',
+      wallpaperBlur: 0,
+      wallpaperDim: 0,
+      buttonBlur: 18,
+      buttonDim: 26,
+      uiFont: 'default',
+      calculatorColor: DEFAULT_CALCULATOR_COLOR,
+      splashEnabled: true,
+      splashDurationMs: 1000,
       fontScale: 'default',
       floatingChrome: true,
     });
@@ -626,6 +647,145 @@ export const SettingsView: React.FC<{
                     </label>
                   </div>
                 </div>
+
+                {/* UI Font Picker (affects buttons & app text, not PDF content) */}
+                <div className="lg-grouped-row flex-wrap">
+                  <div className="min-w-0">
+                    <span className="text-[14.5px] font-medium block">
+                      {isHe ? 'גופן ממשק וכפתורים' : 'Interface & Button Font'}
+                    </span>
+                    <span className="text-xs block" style={{ color: 'var(--text-muted)' }}>
+                      {isHe
+                        ? 'משפיע על הממשק בלבד (לא על הטקסט בתוך קובצי PDF)'
+                        : 'Applies to buttons & app UI only (PDF content stays untouched)'}
+                    </span>
+                  </div>
+                  <select
+                    value={preferences.uiFont}
+                    onChange={(e) => updatePreferences({ uiFont: e.target.value as UiFontId })}
+                    className="glass-input px-3 py-1.5 text-[13.5px] min-h-[36px] min-w-[190px] cursor-pointer"
+                  >
+                    {UI_FONTS.map((f) => (
+                      <option key={f.id} value={f.id}>
+                        {isHe ? f.labelHe : f.labelEn}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+
+                {/* Calculator Casing Color */}
+                <div className="lg-grouped-row flex-wrap">
+                  <div className="flex items-center gap-2.5">
+                    <span className="text-[14.5px] font-medium">
+                      {isHe ? 'צבע מחשבון מדעי' : 'Calculator Color'}
+                    </span>
+                    {preferences.calculatorColor !== DEFAULT_CALCULATOR_COLOR && (
+                      <button
+                        type="button"
+                        onClick={() => updatePreferences({ calculatorColor: DEFAULT_CALCULATOR_COLOR })}
+                        className="text-xs font-medium cursor-pointer hover:underline"
+                        style={{ color: 'var(--accent-primary)' }}
+                      >
+                        {isHe ? 'איפוס' : 'Reset'}
+                      </button>
+                    )}
+                  </div>
+                  <div className="flex flex-wrap items-center gap-2">
+                    {CALCULATOR_COLOR_PRESETS.map((preset) => {
+                      const active =
+                        preferences.calculatorColor.toLowerCase() === preset.hex.toLowerCase();
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          onClick={() => updatePreferences({ calculatorColor: preset.hex })}
+                          title={isHe ? preset.labelHe : preset.labelEn}
+                          aria-label={isHe ? preset.labelHe : preset.labelEn}
+                          aria-pressed={active}
+                          className="w-7 h-7 rounded-full flex items-center justify-center cursor-pointer transition-transform hover:scale-105 border border-white/25"
+                          style={{
+                            backgroundColor: preset.hex,
+                            boxShadow: active
+                              ? '0 0 0 2px var(--bg-surface), 0 0 0 3.5px var(--text-primary)'
+                              : undefined,
+                          }}
+                        >
+                          {active && (
+                            <Check
+                              className={`w-3.5 h-3.5 drop-shadow ${
+                                preset.id === 'silver' || preset.id === 'cream'
+                                  ? 'text-slate-900'
+                                  : 'text-white'
+                              }`}
+                            />
+                          )}
+                        </button>
+                      );
+                    })}
+                    <label
+                      title={isHe ? 'בחירת צבע חופשי' : 'Custom color wheel'}
+                      className="w-7 h-7 rounded-full overflow-hidden flex items-center justify-center cursor-pointer relative bg-[var(--fill-tertiary)] border border-white/25"
+                    >
+                      <input
+                        type="color"
+                        value={preferences.calculatorColor}
+                        onChange={(e) => updatePreferences({ calculatorColor: e.target.value })}
+                        className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                      />
+                      <Palette className="w-3.5 h-3.5" style={{ color: 'var(--text-secondary)' }} />
+                    </label>
+                  </div>
+                </div>
+
+                {/* Splash Screen Controls */}
+                <div className="lg-grouped-row">
+                  <div className="min-w-0">
+                    <span className="text-[14.5px] font-medium block">
+                      {isHe ? 'מסך פתיחה (Atlas Splash)' : 'Opening Splash Screen'}
+                    </span>
+                    <span className="text-xs block" style={{ color: 'var(--text-muted)' }}>
+                      {isHe
+                        ? 'הצגת מסך הפתיחה בעליית האפליקציה'
+                        : 'Show the Atlas opening screen before revealing the homepage'}
+                    </span>
+                  </div>
+                  <NativeSwitch
+                    checked={preferences.splashEnabled}
+                    label={isHe ? 'מסך פתיחה' : 'Opening Splash Screen'}
+                    onToggle={() =>
+                      updatePreferences({ splashEnabled: !preferences.splashEnabled })
+                    }
+                  />
+                </div>
+
+                {preferences.splashEnabled && (
+                  <div className="p-3.5 sm:p-4 border-t border-[var(--separator)]">
+                    <LiquidSlider
+                      label={isHe ? 'משך מסך הפתיחה' : 'Splash Duration'}
+                      valueLabel={`${(preferences.splashDurationMs / 1000).toFixed(1)}s`}
+                      value={preferences.splashDurationMs}
+                      min={400}
+                      max={4000}
+                      step={100}
+                      onChange={(v) => updatePreferences({ splashDurationMs: v })}
+                    />
+                  </div>
+                )}
+
+                {/* PWA App Install Row */}
+                <div className="lg-grouped-row flex-wrap">
+                  <div className="min-w-0">
+                    <span className="text-[14.5px] font-medium block">
+                      {isHe ? 'התקנה כאפליקציה (Offline PWA)' : 'Install as App (Offline Ready)'}
+                    </span>
+                    <span className="text-xs block" style={{ color: 'var(--text-muted)' }}>
+                      {isHe
+                        ? 'התקן את Atlas למכשיר לעבודה מהירה גם ללא חיבור לאינטרנט'
+                        : 'Install Atlas on your device for fast offline access'}
+                    </span>
+                  </div>
+                  <PWAInstallButton compact />
+                </div>
               </div>
             </section>
 
@@ -892,23 +1052,83 @@ export const SettingsView: React.FC<{
                   </div>
                 </div>
 
+                {/* Separate Button Blur & Button Dim Sliders */}
                 <div className="p-3.5 sm:p-4 border-t border-[var(--separator)] grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <LiquidSlider
-                    label={copy.wallpaperBlurLabel}
-                    valueLabel={`${preferences.wallpaperBlur}px`}
-                    value={preferences.wallpaperBlur}
+                    label={isHe ? 'טשטוש כפתורים ולוחות' : 'Button & Panel Blur'}
+                    valueLabel={`${preferences.buttonBlur}px`}
+                    value={preferences.buttonBlur}
                     min={0}
-                    max={24}
-                    onChange={(v) => updatePreferences({ wallpaperBlur: v })}
+                    max={40}
+                    onChange={(v) => updatePreferences({ buttonBlur: v })}
                   />
                   <LiquidSlider
-                    label={copy.wallpaperDimLabel}
-                    valueLabel={`${preferences.wallpaperDim}%`}
-                    value={preferences.wallpaperDim}
+                    label={isHe ? 'החשכת כפתורים ולוחות' : 'Button & Panel Dim'}
+                    valueLabel={`${preferences.buttonDim}%`}
+                    value={preferences.buttonDim}
                     min={0}
                     max={85}
-                    onChange={(v) => updatePreferences({ wallpaperDim: v })}
+                    onChange={(v) => updatePreferences({ buttonDim: v })}
                   />
+                </div>
+
+                {/* Multi-Resolution Wallpaper Selector (disabled offline) */}
+                <div
+                  className={`lg-grouped-row flex-wrap transition-opacity ${
+                    !isOnline ? 'opacity-55' : ''
+                  }`}
+                >
+                  <div className="min-w-0">
+                    <span className="text-[14.5px] font-medium block">
+                      {isHe ? 'רזולוציית טפט' : 'Wallpaper Resolution'}
+                    </span>
+                    <span
+                      className="text-xs block"
+                      style={{ color: isOnline ? 'var(--text-muted)' : '#f59e0b' }}
+                    >
+                      {isOnline
+                        ? isHe
+                          ? 'החלפת רזולוציה מוחקת אוטומטית גרסאות ישנות מהמטמון לחיסכון במקום ובזיכרון'
+                          : 'Switching clears previously cached resolutions to keep memory and storage lean'
+                        : isHe
+                          ? 'יש להתחבר לאינטרנט תחילה כדי לשנות רזולוציית רקע'
+                          : 'Connect to the internet first to change wallpaper resolution'}
+                    </span>
+                  </div>
+                  <div
+                    className={`glass-segmented rounded-full inline-flex gap-0.5 text-xs ${
+                      !isOnline ? 'pointer-events-none grayscale' : ''
+                    }`}
+                  >
+                    {WALLPAPER_RESOLUTIONS.map((res) => {
+                      const active = preferences.wallpaperResolution === res.id;
+                      return (
+                        <button
+                          key={res.id}
+                          type="button"
+                          disabled={!isOnline}
+                          aria-pressed={active}
+                          onClick={async () => {
+                            if (!isOnline) return;
+                            updatePreferences({ wallpaperResolution: res.id as WallpaperResolution });
+                            await purgeOtherWallpaperResolutions(res.id as WallpaperResolution);
+                            pushToast(
+                              isHe
+                                ? `רזולוציית הרקע שונתה ל-${res.label}`
+                                : `Wallpaper resolution set to ${res.label}`,
+                              'success'
+                            );
+                          }}
+                          className={`rounded-full px-3 h-7 font-semibold transition-all whitespace-nowrap ${
+                            isOnline ? 'cursor-pointer' : 'cursor-not-allowed'
+                          } ${active ? 'lg-seg-active' : ''}`}
+                          style={!active ? { color: 'var(--text-secondary)' } : undefined}
+                        >
+                          {res.label}
+                        </button>
+                      );
+                    })}
+                  </div>
                 </div>
               </div>
             </section>

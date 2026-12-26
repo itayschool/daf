@@ -1,5 +1,10 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { History, RotateCcw, Trash2 } from 'lucide-react';
+import { History, Palette, RotateCcw, Trash2 } from 'lucide-react';
+import {
+  CALCULATOR_COLOR_PRESETS,
+  DEFAULT_CALCULATOR_COLOR,
+  computeCalculatorPalette,
+} from '../../services/glassTheme';
 import {
   type CasioContextState,
   type CasioMode,
@@ -58,6 +63,7 @@ type OverlayScreen =
   | 'vector-edit'
   | 'vector-menu'
   | 'base-logic'
+  | 'color'
   | 'history';
 
 interface HistoryEntry {
@@ -83,7 +89,11 @@ const VAR_NAMES: VariableName[] = ['A', 'B', 'C', 'D', 'E', 'F', 'X', 'Y', 'M'];
 const CASIO_STORAGE_KEY = 'daf_casio_state_v1';
 
 export const CasioCalculator: React.FC<{ compact?: boolean }> = ({ compact = false }) => {
-  const { preferences, calcLaunchCommand, clearCalcLaunchCommand } = useWorkspace();
+  const { preferences, updatePreferences, calcLaunchCommand, clearCalcLaunchCommand } = useWorkspace();
+  const calcPalette = useMemo(
+    () => computeCalculatorPalette(preferences.calculatorColor),
+    [preferences.calculatorColor]
+  );
   const rootRef = useRef<HTMLDivElement>(null);
 
   const [ctx, setCtx] = useState<CasioContextState>(() => {
@@ -587,50 +597,137 @@ export const CasioCalculator: React.FC<{ compact?: boolean }> = ({ compact = fal
       data-casio-capture="true"
       dir="ltr"
       aria-label="Casio fx-991ES PLUS Scientific Calculator"
-      className={`select-none flex flex-col justify-between text-white rounded-2xl focus:outline-none ${
+      className={`select-none flex flex-col justify-between rounded-2xl focus:outline-none ${
         compact ? 'p-2 gap-1.5' : 'p-2.5 gap-1.5'
       }`}
       style={{
-        background: 'linear-gradient(180deg, #27292e 0%, #1b1d21 100%)',
-        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.08), inset 0 -2px 6px rgba(0,0,0,0.6)',
-        border: '1px solid rgba(255,255,255,0.08)',
+        color: calcPalette.textColor,
+        background: `linear-gradient(180deg, ${calcPalette.topHex} 0%, ${calcPalette.bottomHex} 100%)`,
+        boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.16), inset 0 -2px 6px rgba(0,0,0,0.45)',
+        border: `1px solid ${calcPalette.borderHex}`,
         minHeight: '100%',
       }}
     >
-      {/* Top Casing Header: CASIO + fx-991ES PLUS + Solar Panel + 2nd edition */}
-      <div className="flex items-start justify-between gap-2 px-1 shrink-0">
+      {/* Top Casing Header: CASIO + fx-991ES PLUS + Solar Panel + Color & History */}
+      <div className="flex items-start justify-between gap-2 px-1 shrink-0 relative">
         <div className="leading-tight">
-          <div className="text-sm font-extrabold tracking-[0.14em] text-zinc-100">CASIO</div>
-          <div className="text-[11px] font-semibold text-zinc-200 tracking-tight">
+          <div className="text-sm font-extrabold tracking-[0.14em]" style={{ color: calcPalette.textColor }}>
+            CASIO
+          </div>
+          <div className="text-[11px] font-semibold tracking-tight" style={{ color: calcPalette.textColor }}>
             fx-991ES PLUS
           </div>
-          <div className="text-[9px] italic font-bold tracking-wide text-zinc-300">
+          <div className="text-[9px] italic font-bold tracking-wide" style={{ color: calcPalette.mutedTextColor }}>
             NATURAL-V.P.A.M.
           </div>
         </div>
 
         <div className="flex flex-col items-end gap-1">
           <div
-            className="w-24 h-6 rounded border border-zinc-700/80 shadow-inner flex overflow-hidden"
+            className="w-24 h-6 rounded border shadow-inner flex overflow-hidden"
             style={{
+              borderColor: calcPalette.borderHex,
               background:
                 'repeating-linear-gradient(90deg, #3a2b25 0px, #3a2b25 14px, #291e1a 14px, #291e1a 16px)',
             }}
             aria-hidden="true"
           />
           <div className="flex items-center gap-1.5">
-            <span className="text-[9px] font-semibold text-zinc-300">2nd edition</span>
+            <span className="text-[9px] font-semibold" style={{ color: calcPalette.mutedTextColor }}>
+              2nd edition
+            </span>
+            <button
+              type="button"
+              onClick={() => setOverlay((o) => (o === 'color' ? 'none' : 'color'))}
+              title={preferences.language === 'he' ? 'צבע מחשבון' : 'Calculator Color'}
+              aria-label="Calculator Color"
+              className="p-1 rounded cursor-pointer transition-opacity hover:opacity-100 opacity-85"
+              style={{
+                backgroundColor: calcPalette.accentBg,
+                color: calcPalette.textColor,
+                border: `1px solid ${calcPalette.borderHex}`,
+              }}
+            >
+              <Palette className="w-3 h-3" />
+            </button>
             <button
               type="button"
               onClick={() => setOverlay((o) => (o === 'history' ? 'none' : 'history'))}
               title={preferences.language === 'he' ? 'היסטוריית חישובים' : 'Calculation History'}
               aria-label="Calculation History"
-              className="p-1 rounded bg-zinc-700/70 hover:bg-zinc-600 text-zinc-200 cursor-pointer"
+              className="p-1 rounded cursor-pointer transition-opacity hover:opacity-100 opacity-85"
+              style={{
+                backgroundColor: calcPalette.accentBg,
+                color: calcPalette.textColor,
+                border: `1px solid ${calcPalette.borderHex}`,
+              }}
             >
               <History className="w-3 h-3" />
             </button>
           </div>
         </div>
+
+        {/* Inline Calculator Color Picker Popover */}
+        {overlay === 'color' && (
+          <div
+            className="absolute top-full right-0 mt-1.5 z-40 rounded-xl p-2.5 shadow-2xl border space-y-2 w-[224px]"
+            style={{
+              backgroundColor: 'rgba(15, 23, 42, 0.94)',
+              borderColor: 'rgba(255,255,255,0.2)',
+              color: '#f8fafc',
+              backdropFilter: 'blur(16px)',
+            }}
+          >
+            <div className="flex items-center justify-between text-[11px] font-semibold">
+              <span>{preferences.language === 'he' ? 'צבע מחשבון' : 'Body Color'}</span>
+              <button
+                type="button"
+                onClick={() => updatePreferences({ calculatorColor: DEFAULT_CALCULATOR_COLOR })}
+                className="text-[10px] underline opacity-80 hover:opacity-100 cursor-pointer"
+              >
+                {preferences.language === 'he' ? 'איפוס' : 'Reset'}
+              </button>
+            </div>
+            <div className="flex flex-wrap items-center gap-1.5">
+              {CALCULATOR_COLOR_PRESETS.map((preset) => {
+                const active =
+                  preferences.calculatorColor.toLowerCase() === preset.hex.toLowerCase();
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    title={preferences.language === 'he' ? preset.labelHe : preset.labelEn}
+                    onClick={() => updatePreferences({ calculatorColor: preset.hex })}
+                    className="w-5.5 h-5.5 rounded-full cursor-pointer border border-white/30"
+                    style={{
+                      backgroundColor: preset.hex,
+                      boxShadow: active ? '0 0 0 2px #fff' : undefined,
+                    }}
+                  />
+                );
+              })}
+              <label
+                title={preferences.language === 'he' ? 'צבע חופשי' : 'Custom Color'}
+                className="w-5.5 h-5.5 rounded-full overflow-hidden border border-white/40 flex items-center justify-center cursor-pointer relative bg-white/10"
+              >
+                <input
+                  type="color"
+                  value={preferences.calculatorColor}
+                  onChange={(e) => updatePreferences({ calculatorColor: e.target.value })}
+                  className="absolute inset-0 opacity-0 cursor-pointer w-full h-full"
+                />
+                <Palette className="w-3 h-3 text-white" />
+              </label>
+            </div>
+            <button
+              type="button"
+              onClick={() => setOverlay('none')}
+              className="w-full py-1 rounded-lg bg-white/15 hover:bg-white/25 text-[10.5px] font-semibold cursor-pointer"
+            >
+              {preferences.language === 'he' ? 'סיום' : 'Done'}
+            </button>
+          </div>
+        )}
       </div>
 
       {/* Authentic Natural-V.P.A.M. Dot-Matrix LCD Screen */}
@@ -861,7 +958,7 @@ export const CasioCalculator: React.FC<{ compact?: boolean }> = ({ compact = fal
       </div>
 
       {/* Contextual Interactive LCD Overlays (MODE, SETUP, CONST, CONV, STAT, MATRIX, VECTOR, SOLVE, HISTORY) */}
-      {overlay !== 'none' && (
+      {overlay !== 'none' && overlay !== 'color' && (
         <div
           className="rounded-lg border border-zinc-700 bg-[#1a221d] text-[#d5e6d2] p-2.5 text-xs font-mono max-h-52 overflow-y-auto space-y-2 shrink-0"
           role="region"

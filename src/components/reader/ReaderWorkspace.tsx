@@ -8,17 +8,25 @@ import {
   Calculator,
   ChevronDown,
   Columns2,
+  Download,
+  Eraser,
   EyeOff,
   FileText,
+  Hand,
   Highlighter,
   Keyboard,
   MessageSquarePlus,
   Minimize2,
   MoreHorizontal,
+  MousePointer2,
+  PenTool,
   RotateCw,
   Ruler,
   ScrollText,
   Search,
+  SunMoon,
+  Trash2,
+  Undo2,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -61,10 +69,12 @@ import type {
   PdfLayoutMode,
   PdfRotation,
   ReaderPaperFilter,
+  StrokePoint,
   TocItem,
 } from '../../types/library';
 import { ButtonIconGlyph, CustomButtonView } from '../common/CustomButtonRenderer';
 import { DocxReaderView } from './DocxReaderView';
+import type { PdfAnnotationMode } from './PdfPageView';
 import { PdfVirtualCanvas, type ZoomMode } from './PdfVirtualCanvas';
 import { ReaderInspectorDrawer } from './ReaderInspectorDrawer';
 import { ReaderLeftDrawer, type LeftDrawerTab } from './ReaderLeftDrawer';
@@ -82,6 +92,25 @@ const HIGHLIGHT_OPTIONS: Array<{ color: HighlightColor; hex: string }> = [
   { color: 'mint', hex: '#34D399' },
   { color: 'sky', hex: '#38BDF8' },
   { color: 'rose', hex: '#FB7185' },
+];
+
+const DRAW_COLOR_PRESETS = [
+  '#2563EB',
+  '#EF4444',
+  '#10B981',
+  '#F59E0B',
+  '#A855F7',
+  '#0F172A',
+  '#FFFFFF',
+];
+
+const FREE_HIGHLIGHT_PRESETS = [
+  '#FACC15',
+  '#34D399',
+  '#38BDF8',
+  '#FB7185',
+  '#C084FC',
+  '#FB923C',
 ];
 
 const BTN_SIZE_CLASSES: Record<ButtonSize, string> = {
@@ -164,10 +193,15 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
   );
   const [overflowOpen, setOverflowOpen] = useState(false);
 
-  // Annotations & Dual Selection/Area modes
+  // Annotations, Area Highlight & Freehand Drawing / Stylus modes
   const [annotations, setAnnotations] = useState<AnnotationRecord[]>([]);
-  const [annotationMode, setAnnotationMode] = useState<'select' | 'area'>('select');
+  const [annotationMode, setAnnotationMode] = useState<PdfAnnotationMode>('select');
   const [activeAreaColor, setActiveAreaColor] = useState<HighlightColor>('amber');
+  const [drawColor, setDrawColor] = useState('#2563EB');
+  const [freeHighlightColor, setFreeHighlightColor] = useState('#FACC15');
+  const [drawWidth, setDrawWidth] = useState(3);
+  const [freeHighlightWidth, setFreeHighlightWidth] = useState(14);
+  const [allowFingerDraw, setAllowFingerDraw] = useState(false);
   const [selectedAnnotationId, setSelectedAnnotationId] = useState<number | null>(null);
 
   const [pendingSelection, setPendingSelection] = useState<{
@@ -527,6 +561,67 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
     setRightTool('inspector');
   };
 
+  const handleStrokeCreate = useCallback(
+    async (payload: {
+      page: number;
+      kind: 'drawing' | 'free-highlight';
+      points: StrokePoint[];
+      color: string;
+      strokeWidth: number;
+    }) => {
+      if (payload.points.length === 0) return;
+      const now = Date.now();
+      const record: Omit<AnnotationRecord, 'id'> = {
+        bookId,
+        type: payload.kind,
+        page: payload.page,
+        rects: [],
+        text: '',
+        color: 'amber',
+        note: '',
+        strokes: [payload.points],
+        strokeColor: payload.color,
+        strokeWidth: payload.strokeWidth,
+        createdAt: now,
+        updatedAt: now,
+      };
+      const id = await saveAnnotation(record);
+      setAnnotations((prev) => [...prev, { ...record, id }]);
+    },
+    [bookId]
+  );
+
+  const currentPageStrokes = useMemo(
+    () =>
+      annotations.filter(
+        (a) =>
+          a.page === currentPage &&
+          (a.type === 'drawing' || a.type === 'free-highlight')
+      ),
+    [annotations, currentPage]
+  );
+
+  const handleUndoLastStroke = useCallback(async () => {
+    const latest = [...currentPageStrokes].sort((a, b) => b.createdAt - a.createdAt)[0];
+    if (!latest || typeof latest.id !== 'number') return;
+    await deleteAnnotation(latest.id);
+    setAnnotations((prev) => prev.filter((a) => a.id !== latest.id));
+  }, [currentPageStrokes]);
+
+  const handleClearPageStrokes = useCallback(async () => {
+    if (currentPageStrokes.length === 0) return;
+    const ids = currentPageStrokes
+      .map((a) => a.id)
+      .filter((id): id is number => typeof id === 'number');
+    await Promise.all(ids.map((id) => deleteAnnotation(id)));
+    const idSet = new Set(ids);
+    setAnnotations((prev) => prev.filter((a) => !(typeof a.id === 'number' && idSet.has(a.id))));
+    pushToast(
+      preferences.language === 'he' ? 'הציורים בעמוד נוקו' : 'Page drawings cleared',
+      'info'
+    );
+  }, [currentPageStrokes, preferences.language, pushToast]);
+
   const cyclePaperFilter = useCallback(() => {
     const order: ReaderPaperFilter[] = ['original', 'warm', 'dark-invert'];
     const next = order[(order.indexOf(preferences.paperFilter) + 1) % order.length];
@@ -674,7 +769,13 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
           }
           break;
         case 'toggle-area-highlight':
-          setAnnotationMode((m) => (m === 'select' ? 'area' : 'select'));
+          setAnnotationMode((m) => (m === 'area' ? 'select' : 'area'));
+          break;
+        case 'toggle-draw-mode':
+          setAnnotationMode((m) => (m === 'draw' ? 'select' : 'draw'));
+          break;
+        case 'toggle-free-highlight':
+          setAnnotationMode((m) => (m === 'free-highlight' ? 'select' : 'free-highlight'));
           break;
         case 'toggle-references':
           setRightTool((t) => (t === 'reference' ? 'none' : 'reference'));
@@ -829,10 +930,14 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
         title={btn.shortcut ? `${label} (${btn.shortcut})` : label}
         aria-label={label}
         aria-pressed={isActive}
-        className={`${hiddenResponsiveClass} items-center justify-center gap-1.5 font-medium cursor-pointer transition-all hover:opacity-85 ${
+        className={`${hiddenResponsiveClass} items-center justify-center gap-1.5 font-medium cursor-pointer transition-all hover:opacity-85 shrink-0 ${
           BTN_SIZE_CLASSES[btn.size]
         } ${BTN_SHAPE_CLASSES[btn.shape]} ${
-          showTextPill || btn.borderColor ? 'border px-2.5' : ''
+          btn.id === 'rdr_references' || btn.borderColor
+            ? 'border px-2.5'
+            : showTextPill
+            ? 'border px-2 2xl:px-2.5'
+            : ''
         }`}
         style={{
           backgroundColor: isActive
@@ -854,9 +959,9 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
           <ButtonIconGlyph icon={btn.icon} />
         )}
         {showTextPill && (
-          <span className="hidden lg:inline whitespace-nowrap">{label}</span>
+          <span className="hidden 2xl:inline whitespace-nowrap">{label}</span>
         )}
-        {btn.id === 'rdr_references' && <ChevronDown className="w-3 h-3 opacity-75" />}
+        {btn.id === 'rdr_references' && <ChevronDown className="w-3 h-3 opacity-75 shrink-0" />}
       </button>
     );
   };
@@ -882,17 +987,18 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
         </button>
       )}
 
-      {/* Frosted Liquid Glass Reader Top Toolbar */}
+      {/* Frosted Liquid Glass Reader Top Toolbar — Balanced 3-Cluster Layout */}
       {!focusMode && (
       <header
-        className="relative z-30 glass-bar h-13 shrink-0 border-x-0 border-t-0 px-2.5 sm:px-4 flex items-center justify-between gap-2 safe-pt"
+        className="relative z-30 glass-bar min-h-[58px] shrink-0 border-x-0 border-t-0 px-3 sm:px-5 py-2 flex items-center justify-between gap-2 sm:gap-3 safe-pt"
       >
-        <div className="flex items-center gap-2 min-w-0">
+        {/* START CLUSTER: Navigation, Contents, Search & Title */}
+        <div className="flex items-center gap-1.5 sm:gap-2 min-w-0 flex-1 justify-start">
           <button
             type="button"
             onClick={handleBackToLibrary}
             aria-label={copy.backToLibrary}
-            className="glass-tile inline-flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-semibold min-h-[38px] min-w-[38px] cursor-pointer shrink-0 whitespace-nowrap"
+            className="glass-tile rounded-full inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold min-h-[38px] min-w-[38px] cursor-pointer shrink-0 whitespace-nowrap"
           >
             {preferences.language === 'he' ? (
               <ArrowRight className="w-4 h-4 shrink-0" />
@@ -903,83 +1009,205 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
           </button>
 
           {resolvedToolbarButtons
-            .filter((b) => b.id === 'rdr_toc')
+            .filter((b) => b.id === 'rdr_toc' || b.id === 'rdr_search')
             .map(renderBuiltinToolbarButton)}
 
-          <h1 className="text-xs sm:text-sm font-semibold truncate max-w-[130px] sm:max-w-xs">
+          <h1 className="text-xs sm:text-sm font-semibold truncate min-w-0 max-w-[140px] sm:max-w-[200px] xl:max-w-[260px] ps-1">
             {bookMeta ? bookMeta.displayName || bookMeta.title : '...'}
           </h1>
         </div>
 
-        {/* Center Page Navigator (PDF) */}
-        {isPdf && pdf && (
-          <form
-            dir="ltr"
-            onSubmit={(e) => {
-              e.preventDefault();
-              jumpToPage(Number(pageInput) || currentPage);
-            }}
-            className="flex items-center gap-1 text-xs font-mono-num shrink-0"
-          >
-            <input
-              type="text"
-              inputMode="numeric"
-              value={pageInput}
-              onChange={(e) => setPageInput(e.target.value)}
-              onBlur={() => jumpToPage(Number(pageInput) || currentPage)}
-              aria-label="Page number"
-              className="glass-input w-12 text-center py-1 text-xs font-semibold min-h-[34px]"
-            />
-            <span style={{ color: 'var(--text-muted)' }}>/ {totalPages}</span>
-          </form>
-        )}
+        {/* CENTER CLUSTER: Page Navigator, Zoom & Annotation Tools Capsule */}
+        <div className="hidden md:flex items-center justify-center gap-2 shrink-0">
+          {isPdf && pdf && (
+            <div className="lg-optical-pill rounded-full px-2 py-1 flex items-center gap-1.5">
+              <form
+                dir="ltr"
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  jumpToPage(Number(pageInput) || currentPage);
+                }}
+                className="flex items-center gap-1 text-xs font-mono-num shrink-0 px-1"
+              >
+                <input
+                  type="text"
+                  inputMode="numeric"
+                  value={pageInput}
+                  onChange={(e) => setPageInput(e.target.value)}
+                  onBlur={() => jumpToPage(Number(pageInput) || currentPage)}
+                  aria-label="Page number"
+                  className="glass-input w-11 text-center py-0.5 text-xs font-semibold min-h-[30px] rounded-full"
+                />
+                <span className="pe-1" style={{ color: 'var(--text-muted)' }}>
+                  / {totalPages}
+                </span>
+              </form>
 
-        {/* Right Controls + Custom Reader Toolbar Buttons */}
-        <div className="flex items-center gap-1 shrink-0">
-          {isPdf && (
-            <div className="hidden lg:flex items-center gap-0.5">
-              <button
-                type="button"
-                onClick={() => {
-                  setZoomMode('custom');
-                  setCustomScale(Math.max(0.45, Number((effectiveScale - 0.15).toFixed(2))));
-                }}
-                aria-label={copy.zoomOut}
-                className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-xl cursor-pointer hover:opacity-80"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <ZoomOut className="w-4 h-4" />
-              </button>
-              <button
-                type="button"
-                onClick={() => setZoomMode((m) => (m === 'fit-width' ? 'fit-page' : 'fit-width'))}
-                title={zoomMode === 'fit-width' ? copy.fitPage : copy.fitWidth}
-                aria-label={zoomMode === 'fit-width' ? copy.fitPage : copy.fitWidth}
-                className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-xl cursor-pointer text-xs font-mono-num px-1.5"
-                style={{
-                  backgroundColor: zoomMode !== 'custom' ? 'var(--accent-soft)' : 'transparent',
-                  color: zoomMode !== 'custom' ? 'var(--accent-primary)' : 'var(--text-secondary)',
-                }}
-              >
-                {Math.round(effectiveScale * 100)}%
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setZoomMode('custom');
-                  setCustomScale(Math.min(2.5, Number((effectiveScale + 0.15).toFixed(2))));
-                }}
-                aria-label={copy.zoomIn}
-                className="min-w-[34px] min-h-[34px] flex items-center justify-center rounded-xl cursor-pointer hover:opacity-80"
-                style={{ color: 'var(--text-secondary)' }}
-              >
-                <ZoomIn className="w-4 h-4" />
-              </button>
+              <div className="w-px h-5 opacity-40" style={{ backgroundColor: 'var(--border-hairline)' }} />
+
+              <div className="hidden lg:flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoomMode('custom');
+                    setCustomScale(Math.max(0.45, Number((effectiveScale - 0.15).toFixed(2))));
+                  }}
+                  aria-label={copy.zoomOut}
+                  className="min-w-[30px] min-h-[30px] flex items-center justify-center rounded-full cursor-pointer hover:bg-[var(--fill-hover)]"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <ZoomOut className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setZoomMode((m) => (m === 'fit-width' ? 'fit-page' : 'fit-width'))}
+                  title={zoomMode === 'fit-width' ? copy.fitPage : copy.fitWidth}
+                  aria-label={zoomMode === 'fit-width' ? copy.fitPage : copy.fitWidth}
+                  className="min-w-[44px] min-h-[30px] flex items-center justify-center rounded-full cursor-pointer text-[11px] font-mono-num font-semibold px-1.5"
+                  style={{
+                    backgroundColor: zoomMode !== 'custom' ? 'var(--accent-soft)' : 'transparent',
+                    color: zoomMode !== 'custom' ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  {Math.round(effectiveScale * 100)}%
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setZoomMode('custom');
+                    setCustomScale(Math.min(2.5, Number((effectiveScale + 0.15).toFixed(2))));
+                  }}
+                  aria-label={copy.zoomIn}
+                  className="min-w-[30px] min-h-[30px] flex items-center justify-center rounded-full cursor-pointer hover:bg-[var(--fill-hover)]"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <ZoomIn className="w-3.5 h-3.5" />
+                </button>
+              </div>
+
+              <div className="w-px h-5 opacity-40" style={{ backgroundColor: 'var(--border-hairline)' }} />
+
+              {/* Direct Drawing & Highlighting Tools */}
+              <div className="flex items-center gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => setAnnotationMode((m) => (m === 'draw' ? 'select' : 'draw'))}
+                  title={preferences.language === 'he' ? 'ציור חופשי (עט)' : 'Freehand Draw (Pen)'}
+                  aria-label={preferences.language === 'he' ? 'ציור חופשי' : 'Freehand Draw'}
+                  aria-pressed={annotationMode === 'draw'}
+                  className={`min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full cursor-pointer transition-all ${
+                    annotationMode === 'draw' ? 'glass-tile-active' : 'hover:bg-[var(--fill-hover)]'
+                  }`}
+                  style={
+                    annotationMode === 'draw'
+                      ? { color: 'var(--accent-primary)' }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  <PenTool className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() =>
+                    setAnnotationMode((m) => (m === 'free-highlight' ? 'select' : 'free-highlight'))
+                  }
+                  title={
+                    preferences.language === 'he' ? 'מרקר חופשי' : 'Freehand Highlighter'
+                  }
+                  aria-label={
+                    preferences.language === 'he' ? 'מרקר חופשי' : 'Freehand Highlighter'
+                  }
+                  aria-pressed={annotationMode === 'free-highlight'}
+                  className={`min-w-[32px] min-h-[32px] flex items-center justify-center rounded-full cursor-pointer transition-all ${
+                    annotationMode === 'free-highlight'
+                      ? 'glass-tile-active'
+                      : 'hover:bg-[var(--fill-hover)]'
+                  }`}
+                  style={
+                    annotationMode === 'free-highlight'
+                      ? { color: 'var(--accent-primary)' }
+                      : { color: 'var(--text-secondary)' }
+                  }
+                >
+                  <Highlighter className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => setRotationOffset((cur) => stepRotation(cur, 90))}
+                  title={preferences.language === 'he' ? 'סיבוב עמוד 90°' : 'Rotate 90°'}
+                  aria-label={preferences.language === 'he' ? 'סיבוב עמוד' : 'Rotate page'}
+                  className="hidden xl:flex min-w-[32px] min-h-[32px] items-center justify-center rounded-full cursor-pointer hover:bg-[var(--fill-hover)]"
+                  style={{
+                    color: rotationOffset !== 0 ? 'var(--accent-primary)' : 'var(--text-secondary)',
+                  }}
+                >
+                  <RotateCw className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={cyclePaperFilter}
+                  title={preferences.language === 'he' ? 'מצב דף (מקורי/חם/כהה)' : 'Cycle paper filter'}
+                  aria-label={preferences.language === 'he' ? 'מצב דף' : 'Paper filter'}
+                  className="hidden xl:flex min-w-[32px] min-h-[32px] items-center justify-center rounded-full cursor-pointer hover:bg-[var(--fill-hover)]"
+                  style={{
+                    color:
+                      preferences.paperFilter !== 'original'
+                        ? 'var(--accent-primary)'
+                        : 'var(--text-secondary)',
+                  }}
+                >
+                  <SunMoon className="w-3.5 h-3.5" />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => void handleDownloadCurrentPage()}
+                  title={preferences.language === 'he' ? 'הורדת עמוד כתמונה' : 'Download page PNG'}
+                  aria-label={preferences.language === 'he' ? 'הורדת עמוד' : 'Download page'}
+                  className="hidden xl:flex min-w-[32px] min-h-[32px] items-center justify-center rounded-full cursor-pointer hover:bg-[var(--fill-hover)]"
+                  style={{ color: 'var(--text-secondary)' }}
+                >
+                  <Download className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
+          )}
+        </div>
+
+        {/* END CLUSTER: Bookmark, Tools, Calc, Tiktek, References & Overflow */}
+        <div className="flex items-center justify-end gap-1 sm:gap-1.5 flex-1 min-w-0 shrink-0">
+          {isPdf && pdf && (
+            <form
+              dir="ltr"
+              onSubmit={(e) => {
+                e.preventDefault();
+                jumpToPage(Number(pageInput) || currentPage);
+              }}
+              className="flex md:hidden items-center gap-1 text-xs font-mono-num shrink-0"
+            >
+              <input
+                type="text"
+                inputMode="numeric"
+                value={pageInput}
+                onChange={(e) => setPageInput(e.target.value)}
+                onBlur={() => jumpToPage(Number(pageInput) || currentPage)}
+                aria-label="Page number"
+                className="glass-input w-11 text-center py-1 text-xs font-semibold min-h-[34px]"
+              />
+              <span style={{ color: 'var(--text-muted)' }}>/ {totalPages}</span>
+            </form>
           )}
 
           {resolvedToolbarButtons
-            .filter((b) => b.id !== 'rdr_toc')
+            .filter(
+              (b) =>
+                b.id !== 'rdr_toc' &&
+                b.id !== 'rdr_search' &&
+                b.id !== 'rdr_download_page'
+            )
             .map(renderBuiltinToolbarButton)}
 
           <StudyTimerPopover />
@@ -1008,7 +1236,7 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
               onClick={() => setOverflowOpen((v) => !v)}
               aria-label={copy.moreActions}
               aria-expanded={overflowOpen}
-              className={`glass-tile min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer ${
+              className={`glass-tile rounded-full min-w-[36px] min-h-[36px] flex items-center justify-center cursor-pointer ${
                 overflowOpen ? 'glass-tile-active' : ''
               }`}
               style={!overflowOpen ? { color: 'var(--text-secondary)' } : undefined}
@@ -1296,40 +1524,200 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
         </div>
       )}
 
-      {/* Manual Area Highlight Mode Helper Strip */}
-      {annotationMode === 'area' && isPdf && (
+      {/* Manual Area Highlight & Freehand Drawing / Highlighter Controls Bar */}
+      {isPdf && annotationMode !== 'select' && (
         <div
-          className="shrink-0 border-b px-3 py-1.5 flex flex-wrap items-center justify-between gap-2 text-xs daf-anim-fade"
-          style={{
-            backgroundColor: 'var(--bg-subtle)',
-            borderColor: 'var(--border-hairline)',
-          }}
+          className="glass-bar shrink-0 border-x-0 border-t-0 px-3 sm:px-5 py-2 flex flex-wrap items-center justify-between gap-3 text-xs daf-anim-fade"
         >
-          <span>{copy.areaHighlightHint}</span>
-          <div className="flex items-center gap-2">
-            {HIGHLIGHT_OPTIONS.map((opt) => (
-              <button
-                key={opt.color}
-                type="button"
-                onClick={() => setActiveAreaColor(opt.color)}
-                aria-label={opt.color}
-                className="w-5 h-5 rounded-full border-2 cursor-pointer"
-                style={{
-                  backgroundColor: opt.hex,
-                  borderColor:
-                    activeAreaColor === opt.color ? 'var(--text-primary)' : 'transparent',
-                }}
-              />
-            ))}
-            <button
-              type="button"
-              onClick={() => setAnnotationMode('select')}
-              className="rounded-lg px-2 py-1 text-xs font-medium border ms-2 cursor-pointer"
-              style={{ borderColor: 'var(--border-hairline)' }}
-            >
-              {copy.close}
-            </button>
+          {/* Mode Switcher */}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {(
+              [
+                { id: 'select' as const, icon: MousePointer2, label: preferences.language === 'he' ? 'בחירה' : 'Select' },
+                { id: 'area' as const, icon: Eraser, label: preferences.language === 'he' ? 'אזור' : 'Area' },
+                { id: 'draw' as const, icon: PenTool, label: preferences.language === 'he' ? 'עט חופשי' : 'Pen' },
+                { id: 'free-highlight' as const, icon: Highlighter, label: preferences.language === 'he' ? 'מרקר חופשי' : 'Highlight' },
+              ]
+            ).map((m) => {
+              const Icon = m.icon;
+              const active = annotationMode === m.id;
+              return (
+                <button
+                  key={m.id}
+                  type="button"
+                  onClick={() => setAnnotationMode(m.id)}
+                  className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 font-semibold cursor-pointer transition-all ${
+                    active ? 'glass-tile-active' : 'glass-tile'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5" />
+                  <span>{m.label}</span>
+                </button>
+              );
+            })}
           </div>
+
+          {/* Active Tool Controls */}
+          {annotationMode === 'area' ? (
+            <div className="flex items-center gap-2">
+              <span className="hidden sm:inline opacity-75">{copy.areaHighlightHint}</span>
+              {HIGHLIGHT_OPTIONS.map((opt) => (
+                <button
+                  key={opt.color}
+                  type="button"
+                  onClick={() => setActiveAreaColor(opt.color)}
+                  aria-label={opt.color}
+                  className="w-5.5 h-5.5 rounded-full border-2 cursor-pointer transition-transform hover:scale-110"
+                  style={{
+                    backgroundColor: opt.hex,
+                    borderColor:
+                      activeAreaColor === opt.color ? 'var(--text-primary)' : 'rgba(255,255,255,0.2)',
+                  }}
+                />
+              ))}
+            </div>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              {/* Preset Swatches + Custom Color Wheel */}
+              <div className="flex items-center gap-1.5">
+                {(annotationMode === 'free-highlight'
+                  ? FREE_HIGHLIGHT_PRESETS
+                  : DRAW_COLOR_PRESETS
+                ).map((hex) => {
+                  const activeHex =
+                    annotationMode === 'free-highlight' ? freeHighlightColor : drawColor;
+                  return (
+                    <button
+                      key={hex}
+                      type="button"
+                      onClick={() =>
+                        annotationMode === 'free-highlight'
+                          ? setFreeHighlightColor(hex)
+                          : setDrawColor(hex)
+                      }
+                      aria-label={hex}
+                      className="w-5.5 h-5.5 rounded-full border-2 cursor-pointer transition-transform hover:scale-110"
+                      style={{
+                        backgroundColor: hex,
+                        borderColor:
+                          activeHex.toLowerCase() === hex.toLowerCase()
+                            ? 'var(--text-primary)'
+                            : 'rgba(255,255,255,0.25)',
+                      }}
+                    />
+                  );
+                })}
+                <label
+                  title={preferences.language === 'he' ? 'צבע מותאם אישית' : 'Custom color'}
+                  className="relative w-6 h-6 rounded-full border border-white/40 cursor-pointer overflow-hidden flex items-center justify-center"
+                  style={{
+                    background:
+                      'conic-gradient(#ef4444, #f59e0b, #10b981, #38bdf8, #8b5cf6, #ec4899, #ef4444)',
+                  }}
+                >
+                  <input
+                    type="color"
+                    value={annotationMode === 'free-highlight' ? freeHighlightColor : drawColor}
+                    onChange={(e) =>
+                      annotationMode === 'free-highlight'
+                        ? setFreeHighlightColor(e.target.value)
+                        : setDrawColor(e.target.value)
+                    }
+                    className="opacity-0 w-full h-full cursor-pointer"
+                  />
+                </label>
+              </div>
+
+              {/* Stroke Width (px) Slider */}
+              <label className="flex items-center gap-2">
+                <span
+                  className="inline-block rounded-full shrink-0 border border-white/25"
+                  style={{
+                    width: `${Math.min(20, Math.max(5, annotationMode === 'free-highlight' ? freeHighlightWidth * 0.7 : drawWidth * 1.4))}px`,
+                    height: `${Math.min(20, Math.max(5, annotationMode === 'free-highlight' ? freeHighlightWidth * 0.7 : drawWidth * 1.4))}px`,
+                    backgroundColor:
+                      annotationMode === 'free-highlight' ? freeHighlightColor : drawColor,
+                    opacity: annotationMode === 'free-highlight' ? 0.55 : 1,
+                  }}
+                />
+                <input
+                  type="range"
+                  min={annotationMode === 'free-highlight' ? 6 : 1}
+                  max={annotationMode === 'free-highlight' ? 36 : 24}
+                  step={1}
+                  value={annotationMode === 'free-highlight' ? freeHighlightWidth : drawWidth}
+                  onChange={(e) =>
+                    annotationMode === 'free-highlight'
+                      ? setFreeHighlightWidth(Number(e.target.value))
+                      : setDrawWidth(Number(e.target.value))
+                  }
+                  aria-label={preferences.language === 'he' ? 'עובי קו' : 'Stroke width'}
+                  className="w-20 accent-[var(--accent-primary)]"
+                />
+                <span className="font-mono-num text-[11px] w-8 opacity-80">
+                  {annotationMode === 'free-highlight' ? freeHighlightWidth : drawWidth}px
+                </span>
+              </label>
+
+              {/* Stylus vs Finger Toggle */}
+              <button
+                type="button"
+                onClick={() => setAllowFingerDraw((v) => !v)}
+                aria-pressed={allowFingerDraw}
+                title={
+                  preferences.language === 'he'
+                    ? 'עט/סטיילוס מצייר תמיד אוטומטית. הפעל כדי לצייר גם עם אצבע.'
+                    : 'Stylus/pen draws automatically. Toggle to also draw with finger.'
+                }
+                className={`inline-flex items-center gap-1 rounded-full px-2.5 py-1 text-[11px] font-semibold cursor-pointer ${
+                  allowFingerDraw ? 'glass-tile-active' : 'glass-tile'
+                }`}
+              >
+                <Hand className="w-3.5 h-3.5" />
+                <span>
+                  {allowFingerDraw
+                    ? preferences.language === 'he'
+                      ? 'ציור באצבע: פעיל'
+                      : 'Finger draw: ON'
+                    : preferences.language === 'he'
+                      ? 'עט בלבד (אצבע גוללת)'
+                      : 'Pen only (finger scrolls)'}
+                </span>
+              </button>
+
+              {/* Undo / Clear Page Strokes */}
+              <div className="flex items-center gap-1">
+                <button
+                  type="button"
+                  disabled={currentPageStrokes.length === 0}
+                  onClick={() => void handleUndoLastStroke()}
+                  title={preferences.language === 'he' ? 'בטל קו אחרון' : 'Undo last stroke'}
+                  aria-label={preferences.language === 'he' ? 'בטל קו אחרון' : 'Undo last stroke'}
+                  className="glass-tile rounded-full w-7.5 h-7.5 flex items-center justify-center cursor-pointer disabled:opacity-35"
+                >
+                  <Undo2 className="w-3.5 h-3.5" />
+                </button>
+                <button
+                  type="button"
+                  disabled={currentPageStrokes.length === 0}
+                  onClick={() => void handleClearPageStrokes()}
+                  title={preferences.language === 'he' ? 'נקה ציורים בעמוד' : 'Clear page drawings'}
+                  aria-label={preferences.language === 'he' ? 'נקה ציורים בעמוד' : 'Clear page drawings'}
+                  className="glass-tile rounded-full w-7.5 h-7.5 flex items-center justify-center text-red-400 cursor-pointer disabled:opacity-35"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          )}
+
+          <button
+            type="button"
+            onClick={() => setAnnotationMode('select')}
+            className="glass-tile rounded-full px-3 py-1 text-xs font-semibold cursor-pointer"
+          >
+            {copy.close}
+          </button>
         </div>
       )}
 
@@ -1341,7 +1729,7 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
             className={
               layout.isCompactRail
                 ? 'absolute inset-y-0 start-0 z-30 w-80 max-w-[90vw] shadow-xl daf-anim-slide-inline'
-                : 'w-72 shrink-0 h-full daf-anim-slide-inline'
+                : 'w-80 shrink-0 h-full daf-anim-slide-inline'
             }
           >
             <ReaderLeftDrawer
@@ -1364,6 +1752,12 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
               onAddCustomToc={async (title, page) => {
                 if (!bookMeta) return;
                 const nextToc = [...(bookMeta.customToc ?? []), { title, page }];
+                await updateBookMeta(bookId, { customToc: nextToc });
+                await refreshLibrary();
+              }}
+              onBulkImportToc={async (items, replace) => {
+                if (!bookMeta || items.length === 0) return;
+                const nextToc = replace ? items : [...(bookMeta.customToc ?? []), ...items];
                 await updateBookMeta(bookId, { customToc: nextToc });
                 await refreshLibrary();
               }}
@@ -1435,6 +1829,9 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
               annotations={annotations}
               annotationMode={annotationMode}
               activeAreaColor={activeAreaColor}
+              drawColor={annotationMode === 'free-highlight' ? freeHighlightColor : drawColor}
+              drawWidth={annotationMode === 'free-highlight' ? freeHighlightWidth : drawWidth}
+              allowFingerDraw={allowFingerDraw}
               searchQuery={searchQuery}
               activeSearchTarget={activeSearchTarget}
               jumpRequest={jumpRequest}
@@ -1446,6 +1843,9 @@ export const ReaderWorkspace: React.FC<ReaderWorkspaceProps> = ({
               }}
               onAreaHighlightCreate={(page, rect, color) => {
                 void handleCreateAreaHighlight(page, rect, color);
+              }}
+              onStrokeCreate={(payload) => {
+                void handleStrokeCreate(payload);
               }}
               onSelectAnnotation={(ann) => {
                 setSelectedAnnotationId(ann.id ?? null);

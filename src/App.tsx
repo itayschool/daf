@@ -1,13 +1,13 @@
 import React, { useRef, useState } from 'react';
-import { AnimatePresence, motion, useScroll, useTransform } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import { WorkspaceProvider, useWorkspace } from './context/WorkspaceContext';
 import { useContainerLayout } from './hooks/useContainerLayout';
-import { computeWallpaperVeilGradient } from './services/glassTheme';
 import { CINEMA_EASE } from './components/glass/LiquidGlass';
 import { FloatingCalculatorWindow } from './components/calculator/FloatingCalculatorWindow';
 import { CommandPalette } from './components/common/CommandPalette';
 import { OfflineIndicator } from './components/common/OfflineIndicator';
 import { ShortcutsModal } from './components/common/ShortcutsModal';
+import { SplashScreen } from './components/common/SplashScreen';
 import { ToastHost } from './components/common/ToastHost';
 import { NavigationRail } from './components/layout/NavigationRail';
 import { TopBar } from './components/layout/TopBar';
@@ -31,15 +31,6 @@ const AppShell: React.FC = () => {
   const layout = useContainerLayout(shellRef);
   const [drawerOpen, setDrawerOpen] = useState(false);
 
-  const { scrollY } = useScroll();
-  const parallaxY = useTransform(scrollY, [0, 1200], [0, 110]);
-  const parallaxScale = useTransform(scrollY, [0, 900], [1.05, 1.14]);
-
-  const veilGradient = computeWallpaperVeilGradient(
-    preferences.wallpaperDim,
-    activeTheme.tokens.isDark
-  );
-
   const isReader = route.view === 'reader';
 
   return (
@@ -47,7 +38,7 @@ const AppShell: React.FC = () => {
       ref={shellRef}
       className={`relative w-full ${
         isReader ? 'h-dvh overflow-hidden' : 'min-h-dvh'
-      } flex flex-col transition-colors duration-500 ${
+      } flex flex-col transition-colors duration-300 ${
         resolvedWallpaperUrl ? 'has-wallpaper' : ''
       }`}
       style={{
@@ -55,62 +46,40 @@ const AppShell: React.FC = () => {
         color: 'var(--text-primary)',
       }}
     >
-      {/* Full-Bleed Cinema Parallax Wallpaper Layer (crossfades smoothly on swap) */}
+      {/* Crisp single-layer wallpaper (blur & dim now affect buttons/controls instead of background) */}
       <div
         className="fixed inset-0 z-0 pointer-events-none overflow-hidden"
         aria-hidden="true"
       >
-        <AnimatePresence mode="sync">
-          {resolvedWallpaperUrl && (
-            <motion.div
-              key={resolvedWallpaperUrl}
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.75, ease: CINEMA_EASE }}
-              style={{
-                y: isReader || preferences.reduceMotion ? 0 : parallaxY,
-                scale: isReader || preferences.reduceMotion ? 1.05 : parallaxScale,
-              }}
-              className="absolute -inset-8"
-            >
-              <div
-                className={`w-full h-full bg-cover bg-center ${
-                  !isReader && !preferences.reduceMotion ? 'cinema-bg-drift' : ''
-                }`}
-                style={{
-                  backgroundImage: `url("${encodeURI(resolvedWallpaperUrl)}")`,
-                  filter:
-                    preferences.wallpaperBlur > 0
-                      ? `blur(${preferences.wallpaperBlur}px)`
-                      : undefined,
-                }}
-              />
-            </motion.div>
-          )}
-        </AnimatePresence>
-
-        {/* Atmospheric cinema veil + subtle vignette so clear glass & bold type read effortlessly */}
-        <div
-          className="absolute inset-0 transition-all duration-300"
-          style={{
-            background: resolvedWallpaperUrl
-              ? veilGradient
-              : `radial-gradient(circle at 18% 12%, var(--mesh-a), transparent 46%),
+        {resolvedWallpaperUrl ? (
+          <img
+            key={resolvedWallpaperUrl}
+            src={encodeURI(resolvedWallpaperUrl)}
+            alt=""
+            decoding="async"
+            draggable={false}
+            className="w-full h-full object-cover object-center transition-opacity duration-300"
+          />
+        ) : (
+          <div
+            className="w-full h-full"
+            style={{
+              background: `radial-gradient(circle at 18% 12%, var(--mesh-a), transparent 46%),
                  radial-gradient(circle at 82% 24%, var(--mesh-b), transparent 42%),
                  var(--bg-canvas)`,
-          }}
-        />
+            }}
+          />
+        )}
+
         {activeTheme.tokens.isDark && resolvedWallpaperUrl && (
           <div
             className="absolute inset-0"
             style={{
               background:
-                'linear-gradient(180deg, rgba(4,8,20,0.22) 0%, rgba(4,8,20,0.06) 36%, rgba(4,8,20,0.46) 100%)',
+                'linear-gradient(180deg, rgba(4,8,20,0.18) 0%, rgba(4,8,20,0.04) 40%, rgba(4,8,20,0.34) 100%)',
             }}
           />
         )}
-        <div className="absolute inset-0 rs-cinema-grain" />
       </div>
 
       {/* Main Content Layer */}
@@ -137,7 +106,7 @@ const AppShell: React.FC = () => {
                     initial={{ opacity: 0 }}
                     animate={{ opacity: 1 }}
                     exit={{ opacity: 0 }}
-                    transition={{ duration: 0.28, ease: CINEMA_EASE }}
+                    transition={{ duration: 0.24, ease: CINEMA_EASE }}
                     className="flex-1 flex flex-col"
                   >
                     <LibraryView
@@ -151,11 +120,11 @@ const AppShell: React.FC = () => {
                 {route.view === 'settings' && (
                   <motion.div
                     key="view-settings"
-                    initial={{ opacity: 0, y: 14 }}
+                    initial={{ opacity: 0, y: 12 }}
                     animate={{ opacity: 1, y: 0 }}
-                    exit={{ opacity: 0, y: -10 }}
-                    transition={{ duration: 0.34, ease: CINEMA_EASE }}
-                    className="flex-1 flex flex-col pt-20 sm:pt-24 pb-28 lg:pb-14"
+                    exit={{ opacity: 0, y: -8 }}
+                    transition={{ duration: 0.28, ease: CINEMA_EASE }}
+                    className="flex-1 flex flex-col pt-24 sm:pt-28 pb-28 lg:pb-14"
                   >
                     <SettingsView
                       initialTab={route.tab}
@@ -185,6 +154,11 @@ const AppShell: React.FC = () => {
       <ShortcutsModal
         open={shortcutsModalOpen}
         onClose={() => setShortcutsModalOpen(false)}
+      />
+      <SplashScreen
+        enabled={preferences.splashEnabled}
+        durationMs={preferences.splashDurationMs}
+        reduceMotion={preferences.reduceMotion}
       />
       <ToastHost />
     </div>

@@ -25,9 +25,18 @@ import { THEME_PRESETS, resolveThemeId } from '../data/themes';
 import { getCopy } from '../i18n/translations';
 import { matchesShortcutEvent, validateSafeButtonAction } from '../services/buttonActions';
 import type { CasioMode } from '../services/casio/casioEngine';
-import { clampNumber, computeGlassVars } from '../services/glassTheme';
+import {
+  DEFAULT_CALCULATOR_COLOR,
+  clampNumber,
+  computeGlassVars,
+  getUiFontStacks,
+} from '../services/glassTheme';
 import { inspectPdfMetadata } from '../services/pdfService';
 import { computeNextAssociatedIds, isSafeHttpUrl } from '../services/referenceIsolation';
+import {
+  getWallpaperUrlForResolution,
+  purgeOtherWallpaperResolutions,
+} from '../services/wallpaperUtils';
 import type {
   ActiveRoute,
   BookMeta,
@@ -56,8 +65,15 @@ const DEFAULT_PREFERENCES: WorkspacePreferences = {
   accentOverride: '',
   wallpaperId: './wallpapers/Blue and Purple Dark.png',
   wallpaperAssetId: undefined,
-  wallpaperBlur: 1,
-  wallpaperDim: 18,
+  wallpaperResolution: '1080p',
+  wallpaperBlur: 0,
+  wallpaperDim: 0,
+  buttonBlur: 18,
+  buttonDim: 26,
+  uiFont: 'default',
+  calculatorColor: DEFAULT_CALCULATOR_COLOR,
+  splashEnabled: true,
+  splashDurationMs: 1000,
   fontScale: 'default',
   floatingChrome: true,
   paperFilter: 'original',
@@ -124,8 +140,44 @@ function loadPreferences(): WorkspacePreferences {
       accentOverride: typeof parsed.accentOverride === 'string' ? parsed.accentOverride : '',
       wallpaperId: typeof parsed.wallpaperId === 'string' ? parsed.wallpaperId : '',
       wallpaperAssetId: typeof parsed.wallpaperAssetId === 'string' ? parsed.wallpaperAssetId : undefined,
-      wallpaperBlur: clampNumber(parsed.wallpaperBlur, 0, 24, 1),
-      wallpaperDim: clampNumber(parsed.wallpaperDim, 0, 85, 18),
+      wallpaperResolution:
+        parsed.wallpaperResolution === '720p' ||
+        parsed.wallpaperResolution === '1080p' ||
+        parsed.wallpaperResolution === '1440p' ||
+        parsed.wallpaperResolution === '4k'
+          ? parsed.wallpaperResolution
+          : '1080p',
+      wallpaperBlur: clampNumber(parsed.wallpaperBlur, 0, 24, 0),
+      wallpaperDim: clampNumber(parsed.wallpaperDim, 0, 85, 0),
+      buttonBlur: clampNumber(
+        typeof parsed.buttonBlur === 'number' ? parsed.buttonBlur : parsed.wallpaperBlur,
+        0,
+        40,
+        18
+      ),
+      buttonDim: clampNumber(
+        typeof parsed.buttonDim === 'number' ? parsed.buttonDim : parsed.wallpaperDim,
+        0,
+        85,
+        26
+      ),
+      uiFont:
+        parsed.uiFont === 'default' ||
+        parsed.uiFont === 'inter' ||
+        parsed.uiFont === 'heebo' ||
+        parsed.uiFont === 'assistant' ||
+        parsed.uiFont === 'rubik' ||
+        parsed.uiFont === 'ibm-plex' ||
+        parsed.uiFont === 'serif' ||
+        parsed.uiFont === 'mono'
+          ? parsed.uiFont
+          : 'default',
+      calculatorColor:
+        typeof parsed.calculatorColor === 'string' && /^#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})$/.test(parsed.calculatorColor.trim())
+          ? parsed.calculatorColor.trim()
+          : DEFAULT_CALCULATOR_COLOR,
+      splashEnabled: typeof parsed.splashEnabled === 'boolean' ? parsed.splashEnabled : true,
+      splashDurationMs: clampNumber(parsed.splashDurationMs, 400, 4000, 1000),
       fontScale:
         parsed.fontScale === 'compact' ||
         parsed.fontScale === 'default' ||
@@ -331,9 +383,21 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     };
   }, [effectiveWallpaperAssetId]);
 
+  const rawBundledWallpaper = preferences.wallpaperId || activeTheme.wallpaper || '';
   const resolvedWallpaperUrl =
     resolvedAssetWallpaperUrl ??
-    (preferences.wallpaperId || activeTheme.wallpaper || undefined);
+    (rawBundledWallpaper
+      ? rawBundledWallpaper.startsWith('data:') ||
+        rawBundledWallpaper.startsWith('blob:') ||
+        rawBundledWallpaper.startsWith('http')
+        ? rawBundledWallpaper
+        : getWallpaperUrlForResolution(rawBundledWallpaper, preferences.wallpaperResolution)
+      : undefined);
+
+  // Purge stale resolution entries from Cache Storage whenever resolution tier changes
+  useEffect(() => {
+    void purgeOtherWallpaperResolutions(preferences.wallpaperResolution);
+  }, [preferences.wallpaperResolution]);
 
   const pushToast = useCallback(
     (message: string, tone: ToastMessage['tone'] = 'info') => {
@@ -458,11 +522,16 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
 
     html.style.setProperty('--glass-blur', g.glassBlur);
     html.style.setProperty('--glass-saturate', g.glassSaturate);
+    html.style.setProperty('--btn-dim-bg', g.btnDimBg);
     html.style.setProperty('--surface-alpha', g.surfaceAlpha);
     html.style.setProperty('--surface-strong-alpha', g.surfaceStrongAlpha);
     html.style.setProperty('--tile-alpha', g.tileAlpha);
     html.style.setProperty('--border-alpha', g.borderAlpha);
     html.style.setProperty('--specular-alpha', g.specularAlpha);
+
+    const fontStacks = getUiFontStacks(preferences.uiFont);
+    html.style.setProperty('--font-sans', fontStacks.sans);
+    html.style.setProperty('--font-display', fontStacks.display);
 
     html.style.setProperty('--radius-panel', g.radiusPanel);
     html.style.setProperty('--radius-tile', g.radiusTile);
@@ -484,6 +553,9 @@ export const WorkspaceProvider: React.FC<{ children: React.ReactNode }> = ({ chi
     preferences.reduceMotion,
     preferences.glassIntensity,
     preferences.surfaceOpacity,
+    preferences.buttonBlur,
+    preferences.buttonDim,
+    preferences.uiFont,
     preferences.cornerStyle,
     preferences.tileStyle,
     preferences.accentOverride,

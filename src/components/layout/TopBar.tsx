@@ -17,7 +17,6 @@ import {
   Settings,
   SlidersHorizontal,
   Sparkles,
-  Star,
   Sun,
 } from 'lucide-react';
 import { BUILTIN_BUTTON_CATALOG, resolveBuiltinButton } from '../../data/buttonCatalog';
@@ -116,16 +115,6 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenDrawer }) => {
       Icon: BookOpen,
     },
     {
-      id: 'favorites',
-      label: copy.favorites,
-      active: route.view === 'library' && filter.kind === 'favorites',
-      onClick: () => {
-        setFilter({ kind: 'favorites' });
-        setRoute({ view: 'library' });
-      },
-      Icon: Star,
-    },
-    {
       id: 'recent',
       label: isHe ? 'אחרונים' : 'Recent',
       active: route.view === 'library' && filter.kind === 'continue',
@@ -170,7 +159,7 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenDrawer }) => {
   return (
     <header
       className={`fixed top-0 inset-x-0 z-30 safe-pt transition-all duration-300 ${
-        scrolled ? 'py-2.5' : 'py-3.5 sm:py-4'
+        scrolled ? 'pt-3.5 pb-2' : 'pt-6 sm:pt-7 pb-3'
       }`}
     >
       <div className="mx-auto max-w-[1440px] px-3 sm:px-6 lg:px-8 flex items-center justify-between gap-2.5">
@@ -237,16 +226,10 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenDrawer }) => {
             type="button"
             onClick={() => setCommandPaletteOpen(true)}
             aria-label={copy.commandShortcut}
-            className="lg-optical-pill h-10 rounded-full px-3 sm:px-4 flex items-center gap-2.5 text-[13px] font-medium cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
+            className="lg-optical-pill h-10 rounded-full px-3 sm:px-4 flex items-center gap-2 text-[13px] font-medium cursor-pointer text-[var(--text-secondary)] hover:text-[var(--text-primary)] transition-colors"
           >
             <Search className="w-[15px] h-[15px] shrink-0" strokeWidth={2} />
             <span className="hidden xl:inline">{copy.commandShortcut}</span>
-            <kbd
-              dir="ltr"
-              className="hidden xl:inline-block font-mono-num text-[10.5px] opacity-70 ps-1"
-            >
-              ⌘K
-            </kbd>
           </button>
 
           {/* Scientific Calculator Orb */}
@@ -375,27 +358,27 @@ export const TopBar: React.FC<TopBarProps> = ({ onOpenDrawer }) => {
                     </div>
                   </div>
 
-                  {/* Signature White-Filled Liquid Glass Sliders */}
+                  {/* Signature White-Filled Liquid Glass Sliders (affect buttons/controls) */}
                   <LiquidSlider
                     compact
-                    label={isHe ? 'טשטוש רקע' : 'Backdrop Blur'}
-                    valueLabel={`${preferences.wallpaperBlur}px`}
-                    value={preferences.wallpaperBlur}
+                    label={isHe ? 'טשטוש כפתורים' : 'Button Blur'}
+                    valueLabel={`${preferences.buttonBlur}px`}
+                    value={preferences.buttonBlur}
                     min={0}
-                    max={24}
+                    max={40}
                     startIcon={<Sparkles className="w-3.5 h-3.5" />}
-                    onChange={(v) => updatePreferences({ wallpaperBlur: v })}
+                    onChange={(v) => updatePreferences({ buttonBlur: v })}
                   />
 
                   <LiquidSlider
                     compact
-                    label={isHe ? 'עוצמת הצללה' : 'Cinema Dim'}
-                    valueLabel={`${preferences.wallpaperDim}%`}
-                    value={preferences.wallpaperDim}
+                    label={isHe ? 'החשכת כפתורים' : 'Button Dim'}
+                    valueLabel={`${preferences.buttonDim}%`}
+                    value={preferences.buttonDim}
                     min={0}
-                    max={75}
+                    max={85}
                     startIcon={<Contrast className="w-3.5 h-3.5" />}
-                    onChange={(v) => updatePreferences({ wallpaperDim: v })}
+                    onChange={(v) => updatePreferences({ buttonDim: v })}
                   />
 
                   {/* Accent Orbs */}

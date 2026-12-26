@@ -276,7 +276,7 @@ export const SplitReferencePane: React.FC<SplitReferencePaneProps> = ({
       </div>
 
       {/* Explicit Book-Scoped Reference Linking Bar */}
-      {currentBook && typeof currentBook.id === 'number' && source.kind !== 'tiktek' && source.kind !== 'web' && (
+      {currentBook && typeof currentBook.id === 'number' && (
         <div
           className="px-3 py-2 border-b space-y-2 shrink-0 text-xs"
           style={{
@@ -284,102 +284,112 @@ export const SplitReferencePane: React.FC<SplitReferencePaneProps> = ({
             borderColor: 'var(--border-hairline)',
           }}
         >
-          <div className="flex items-center gap-2">
-            <Link2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
-            <select
-              value={linkSelectValue}
-              onChange={(e) => {
-                const chosenId = Number(e.target.value);
-                setLinkSelectValue('');
-                if (!chosenId || typeof currentBook.id !== 'number') return;
-                const chosenBook = linkableBooks.find((b) => b.id === chosenId);
-                void associateReferenceBook(currentBook.id, chosenId).then(() => {
-                  if (chosenBook && typeof chosenBook.id === 'number') {
-                    onChangeSource({
-                      kind: 'book',
-                      bookId: chosenBook.id,
-                      title: chosenBook.displayName || chosenBook.title,
-                    });
-                  }
-                });
-              }}
-              aria-label={copy.linkBookFromLibrary}
-              className="flex-1 min-w-0 rounded-lg border px-2 py-1 text-xs min-h-[32px]"
-              style={{
-                backgroundColor: 'var(--bg-surface)',
-                borderColor: 'var(--border-hairline)',
-                color: 'var(--text-primary)',
-              }}
-            >
-              <option value="">{copy.linkBookFromLibrary}</option>
-              {linkableBooks.map((b) => (
-                <option key={b.id} value={String(b.id)}>
-                  {b.displayName || b.title}
-                </option>
-              ))}
-            </select>
-          </div>
-
-          {associatedBooks.length > 0 && (
-            <div className="flex flex-wrap gap-1.5">
-              {associatedBooks.map((linked) => (
-                <div
-                  key={linked.id}
-                  className="inline-flex items-center gap-1 rounded-lg border px-2 py-1 max-w-full"
-                  style={{
-                    backgroundColor:
-                      source.kind === 'book' && source.bookId === linked.id
-                        ? 'var(--accent-soft)'
-                        : 'var(--bg-surface)',
-                    borderColor:
-                      source.kind === 'book' && source.bookId === linked.id
-                        ? 'var(--accent-primary)'
-                        : 'var(--border-hairline)',
-                  }}
-                >
-                  <button
-                    type="button"
-                    onClick={() =>
-                      typeof linked.id === 'number' &&
+          {source.kind !== 'tiktek' && source.kind !== 'web' && (
+            <div className="flex items-center gap-2">
+              <Link2 className="w-3.5 h-3.5 shrink-0" style={{ color: 'var(--accent-primary)' }} />
+              <select
+                value={linkSelectValue}
+                onChange={(e) => {
+                  const chosenId = Number(e.target.value);
+                  setLinkSelectValue('');
+                  if (!chosenId || typeof currentBook.id !== 'number') return;
+                  const chosenBook = linkableBooks.find((b) => b.id === chosenId);
+                  void associateReferenceBook(currentBook.id, chosenId).then(() => {
+                    if (chosenBook && typeof chosenBook.id === 'number') {
                       onChangeSource({
                         kind: 'book',
-                        bookId: linked.id,
-                        title: linked.displayName || linked.title,
-                      })
+                        bookId: chosenBook.id,
+                        title: chosenBook.displayName || chosenBook.title,
+                      });
                     }
-                    className="truncate max-w-[150px] font-medium cursor-pointer"
-                  >
-                    {linked.displayName || linked.title}
-                  </button>
-                  <button
-                    type="button"
-                    title={copy.unlinkBook}
-                    aria-label={`${copy.unlinkBook} ${linked.displayName || linked.title}`}
-                    onClick={() => {
-                      if (typeof currentBook.id !== 'number' || typeof linked.id !== 'number') {
-                        return;
-                      }
-                      void dissociateReferenceBook(currentBook.id, linked.id);
-                      if (source.kind === 'book' && source.bookId === linked.id) {
-                        const fallback = BUILTIN_REFERENCES[0];
-                        onChangeSource({
-                          kind: 'builtin',
-                          catalogId: fallback.catalogId,
-                          url: fallback.url,
-                          title:
-                            preferences.language === 'he'
-                              ? fallback.titleHe
-                              : fallback.titleEn,
-                        });
-                      }
+                  });
+                }}
+                aria-label={copy.linkBookFromLibrary}
+                className="glass-input flex-1 min-w-0 rounded-lg border px-2 py-1 text-xs min-h-[32px]"
+              >
+                <option value="">{copy.linkBookFromLibrary}</option>
+                {linkableBooks.map((b) => (
+                  <option key={b.id} value={String(b.id)}>
+                    {b.displayName || b.title}
+                  </option>
+                ))}
+              </select>
+            </div>
+          )}
+
+          {associatedBooks.length > 0 && (
+            <div className="space-y-1">
+              <div className="text-[10.5px] font-semibold opacity-75" style={{ color: 'var(--text-muted)' }}>
+                {preferences.language === 'he' ? 'ספרים מקושרים:' : 'Linked helper books:'}
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                {associatedBooks.map((linked) => (
+                  <div
+                    key={linked.id}
+                    className="inline-flex items-center gap-1 rounded-full border ps-2.5 pe-1 py-0.5 max-w-full"
+                    style={{
+                      backgroundColor:
+                        source.kind === 'book' && source.bookId === linked.id
+                          ? 'var(--accent-soft)'
+                          : 'var(--bg-surface)',
+                      borderColor:
+                        source.kind === 'book' && source.bookId === linked.id
+                          ? 'var(--accent-primary)'
+                          : 'var(--border-hairline)',
                     }}
-                    className="p-0.5 rounded hover:text-red-500 cursor-pointer shrink-0"
-                    style={{ color: 'var(--text-muted)' }}
                   >
-                    <Unlink className="w-3 h-3" />
-                  </button>
-                </div>
-              ))}
+                    <button
+                      type="button"
+                      onClick={() =>
+                        typeof linked.id === 'number' &&
+                        onChangeSource({
+                          kind: 'book',
+                          bookId: linked.id,
+                          title: linked.displayName || linked.title,
+                        })
+                      }
+                      className="truncate max-w-[140px] font-medium cursor-pointer"
+                    >
+                      {linked.displayName || linked.title}
+                    </button>
+                    <button
+                      type="button"
+                      title={copy.unlinkBook}
+                      aria-label={`${copy.unlinkBook} ${linked.displayName || linked.title}`}
+                      onClick={() => {
+                        if (typeof currentBook.id !== 'number' || typeof linked.id !== 'number') {
+                          return;
+                        }
+                        const label = linked.displayName || linked.title;
+                        void dissociateReferenceBook(currentBook.id, linked.id).then(() => {
+                          pushToast(
+                            preferences.language === 'he'
+                              ? `הוסר קישור אל "${label}"`
+                              : `Unlinked "${label}"`,
+                            'info'
+                          );
+                        });
+                        if (source.kind === 'book' && source.bookId === linked.id) {
+                          const fallback = BUILTIN_REFERENCES[0];
+                          onChangeSource({
+                            kind: 'builtin',
+                            catalogId: fallback.catalogId,
+                            url: fallback.url,
+                            title:
+                              preferences.language === 'he'
+                                ? fallback.titleHe
+                                : fallback.titleEn,
+                          });
+                        }
+                      }}
+                      className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-full text-[10.5px] font-semibold bg-red-500/12 text-red-400 hover:bg-red-500/25 cursor-pointer shrink-0 transition-colors"
+                    >
+                      <Unlink className="w-3 h-3" />
+                      <span>{preferences.language === 'he' ? 'הסר' : 'Unlink'}</span>
+                    </button>
+                  </div>
+                ))}
+              </div>
             </div>
           )}
         </div>

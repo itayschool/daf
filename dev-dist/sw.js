@@ -78,12 +78,30 @@ define(['./workbox-afac4cd2'], (function (workbox) { 'use strict';
    */
   workbox.precacheAndRoute([{
     "url": "index.html",
-    "revision": "0.ou5g9o9lsk"
+    "revision": "0.c4boc2pgj8g"
   }], {});
   workbox.cleanupOutdatedCaches();
   workbox.registerRoute(new workbox.NavigationRoute(workbox.createHandlerBoundToURL("index.html"), {
     allowlist: [/^\/$/]
   }));
+  workbox.registerRoute(/\/wallpapers\/res\/(720p|1080p|1440p)\/.*\.(jpg|jpeg|webp|png)$/i, new workbox.CacheFirst({
+    "cacheName": "wallpapers-res-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 60,
+      maxAgeSeconds: 7776000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
+  workbox.registerRoute(/\/wallpapers\/[^/]+\.(jpg|jpeg|webp|png)$/i, new workbox.CacheFirst({
+    "cacheName": "wallpapers-res-cache",
+    plugins: [new workbox.ExpirationPlugin({
+      maxEntries: 30,
+      maxAgeSeconds: 7776000
+    }), new workbox.CacheableResponsePlugin({
+      statuses: [0, 200]
+    })]
+  }), 'GET');
   workbox.registerRoute(/\/wallpapers\/thumbs\/.*\.(jpg|jpeg|webp|png)$/i, new workbox.CacheFirst({
     "cacheName": "wallpaper-thumbs-cache",
     plugins: [new workbox.ExpirationPlugin({

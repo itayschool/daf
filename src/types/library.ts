@@ -74,7 +74,18 @@ export interface NormalizedRect {
   hPct: number;
 }
 
-export type AnnotationType = 'highlight' | 'area-highlight' | 'bookmark';
+export interface StrokePoint {
+  xPct: number;
+  yPct: number;
+  pressure?: number;
+}
+
+export type AnnotationType =
+  | 'highlight'
+  | 'area-highlight'
+  | 'bookmark'
+  | 'drawing'
+  | 'free-highlight';
 
 export interface AnnotationRecord {
   id?: number;
@@ -85,6 +96,9 @@ export interface AnnotationRecord {
   text: string;
   color: HighlightColor;
   note: string;
+  strokes?: StrokePoint[][];
+  strokeColor?: string;
+  strokeWidth?: number;
   createdAt: number;
   updatedAt: number;
 }
@@ -183,6 +197,8 @@ export type ReaderCommandId =
   | 'cycle-paper-filter'
   | 'export-markdown'
   | 'toggle-area-highlight'
+  | 'toggle-draw-mode'
+  | 'toggle-free-highlight'
   | 'toggle-references';
 
 export type AppCommandId =
@@ -258,6 +274,18 @@ export type TileStyle = 'glass' | 'soft' | 'outlined';
 
 export type FontScale = 'compact' | 'default' | 'comfortable';
 
+export type WallpaperResolution = '720p' | '1080p' | '1440p' | '4k';
+
+export type UiFontId =
+  | 'default'
+  | 'inter'
+  | 'heebo'
+  | 'assistant'
+  | 'rubik'
+  | 'ibm-plex'
+  | 'serif'
+  | 'mono';
+
 export interface WorkspacePreferences {
   language: Language;
   themeId: string;
@@ -269,8 +297,15 @@ export interface WorkspacePreferences {
   accentOverride: string;
   wallpaperId: string;
   wallpaperAssetId?: string;
+  wallpaperResolution: WallpaperResolution;
   wallpaperBlur: number;
   wallpaperDim: number;
+  buttonBlur: number;
+  buttonDim: number;
+  uiFont: UiFontId;
+  calculatorColor: string;
+  splashEnabled: boolean;
+  splashDurationMs: number;
   fontScale: FontScale;
   floatingChrome: boolean;
   paperFilter: ReaderPaperFilter;

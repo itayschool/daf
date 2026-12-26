@@ -64,16 +64,6 @@ export const LUCIDE_ICON_NAMES = [
 export const BUILTIN_BUTTON_CATALOG: BuiltinButtonSpec[] = [
   // Library Toolbar
   {
-    id: 'lib_new_shelf',
-    zone: 'library_toolbar',
-    defaultLabelHe: 'מדף חדש',
-    defaultLabelEn: 'New Shelf',
-    defaultIcon: { kind: 'lucide', name: 'FolderPlus' },
-    defaultSize: 'md',
-    defaultShape: 'rounded',
-    defaultOrder: 10,
-  },
-  {
     id: 'lib_calc',
     zone: 'library_toolbar',
     defaultLabelHe: 'מחשבון מדעי',
@@ -105,16 +95,6 @@ export const BUILTIN_BUTTON_CATALOG: BuiltinButtonSpec[] = [
     defaultSize: 'md',
     defaultShape: 'rounded',
     defaultOrder: 10,
-  },
-  {
-    id: 'card_shelf',
-    zone: 'book_card_menu',
-    defaultLabelHe: 'שיוך למדף',
-    defaultLabelEn: 'Move to Shelf',
-    defaultIcon: { kind: 'lucide', name: 'FolderInput' },
-    defaultSize: 'md',
-    defaultShape: 'rounded',
-    defaultOrder: 20,
   },
   {
     id: 'card_tags',

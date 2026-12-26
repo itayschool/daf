@@ -3,12 +3,10 @@ import { AnimatePresence, motion } from 'framer-motion';
 import {
   Calculator,
   Clock,
-  Folder,
   Hash,
   Layers,
   Library,
   Settings,
-  Star,
   Trash2,
   X,
 } from 'lucide-react';
@@ -30,7 +28,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
 }) => {
   const {
     books,
-    shelves,
     filter,
     setFilter,
     route,
@@ -44,7 +41,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
   const isHe = preferences.language === 'he';
   const activeBooks = useMemo(() => books.filter((b) => b.deletedAt === null), [books]);
   const trashedCount = books.length - activeBooks.length;
-  const favCount = useMemo(() => activeBooks.filter((b) => b.favorite).length, [activeBooks]);
 
   const allTags = useMemo(() => {
     const map = new Map<string, number>();
@@ -132,20 +128,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
 
                   <button
                     type="button"
-                    onClick={() => selectFilter({ kind: 'favorites' })}
-                    className={navItemClass(route.view === 'library' && filter.kind === 'favorites')}
-                  >
-                    <span className="flex items-center gap-3 min-w-0">
-                      <Star className="w-[18px] h-[18px] shrink-0" strokeWidth={1.9} />
-                      <span className="truncate">{copy.favorites}</span>
-                    </span>
-                    <span className="text-xs font-mono-num tabular-nums opacity-75">
-                      {favCount}
-                    </span>
-                  </button>
-
-                  <button
-                    type="button"
                     onClick={() => selectFilter({ kind: 'continue' })}
                     className={navItemClass(route.view === 'library' && filter.kind === 'continue')}
                   >
@@ -154,42 +136,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                       <span className="truncate">{copy.continueReading}</span>
                     </span>
                   </button>
-                </div>
-
-                {/* Shelves */}
-                <div className="space-y-2">
-                  <div className="rs-section-kicker px-3 text-[var(--text-muted)]">
-                    {copy.shelves}
-                  </div>
-                  {shelves.length === 0 ? (
-                    <p className="px-3 text-xs text-[var(--text-muted)]">{copy.noShelvesYet}</p>
-                  ) : (
-                    <div className="space-y-1">
-                      {shelves.map((s) => {
-                        const count = activeBooks.filter((b) => b.shelf === s.name).length;
-                        const active =
-                          route.view === 'library' &&
-                          filter.kind === 'shelf' &&
-                          filter.shelf === s.name;
-                        return (
-                          <button
-                            key={s.name}
-                            type="button"
-                            onClick={() => selectFilter({ kind: 'shelf', shelf: s.name })}
-                            className={navItemClass(active)}
-                          >
-                            <span className="flex items-center gap-3 min-w-0">
-                              <Folder className="w-4 h-4 shrink-0" strokeWidth={1.9} />
-                              <span className="truncate">{s.name}</span>
-                            </span>
-                            <span className="text-xs font-mono-num tabular-nums opacity-75">
-                              {count}
-                            </span>
-                          </button>
-                        );
-                      })}
-                    </div>
-                  )}
                 </div>
 
                 {/* Tags */}
@@ -267,7 +213,7 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
         <div className="fixed bottom-3 inset-x-3 z-30 pointer-events-none safe-pb">
           <nav
             aria-label="Mobile navigation"
-            className="pointer-events-auto lg-optical-pill rounded-full grid grid-cols-5 h-[62px] px-2 items-center gap-1 max-w-md mx-auto"
+            className="pointer-events-auto lg-optical-pill rounded-full grid grid-cols-4 h-[62px] px-2 items-center gap-1 max-w-md mx-auto"
           >
             {(
               [
@@ -278,14 +224,6 @@ export const NavigationRail: React.FC<NavigationRailProps> = ({
                   active: route.view === 'library' && filter.kind === 'all',
                   Icon: Library,
                   onClick: () => selectFilter({ kind: 'all' }),
-                },
-                {
-                  id: 'fav',
-                  label: copy.favorites,
-                  ariaLabel: copy.favorites,
-                  active: route.view === 'library' && filter.kind === 'favorites',
-                  Icon: Star,
-                  onClick: () => selectFilter({ kind: 'favorites' }),
                 },
                 {
                   id: 'recent',
